@@ -2,6 +2,8 @@
 
 두 단어로 구성된 로고의 아이콘, 글꼴, 배치, 색상과 세부 타이포그래피를 한 화면에서 조절하고 브라우저에 저장하는 작업공간입니다.
 
+**공개 서비스:** [logo-studio-sable.vercel.app](https://logo-studio-sable.vercel.app)
+
 ## 현재 제공 기능
 
 - 6개 기본 아이콘과 아이콘 배경 모양
@@ -32,4 +34,3 @@ npm run build
 ## 개발 방식
 
 기능 단위 브랜치와 Conventional Commit 형식의 작업 단위 커밋을 사용합니다. 단계별 브랜치, 완료 조건과 병합 순서는 [브랜치 작업 계획](docs/BRANCH_PLAN.md)을 참고하세요.
-
