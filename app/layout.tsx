@@ -13,7 +13,7 @@ export const metadata: Metadata = {
       url: 'https://logo-studio-sable.vercel.app/og.png',
       width: 1200,
       height: 630,
-      alt: '두 단어 로고 스튜디오',
+      alt: '다단어 로고 스튜디오',
     }],
   },
   twitter: {
