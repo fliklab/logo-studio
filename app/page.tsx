@@ -65,6 +65,13 @@ type TypographyStyle = {
 type WordStyle = TypographyStyle & {
   id: string;
   text: string;
+  inheritTypography: boolean;
+  inheritColor: boolean;
+};
+
+type LegacyInheritedWordStyle = TypographyStyle & {
+  id: string;
+  text: string;
   inheritGlobal: boolean;
 };
 
@@ -204,7 +211,8 @@ const defaultSettings: StudioSettings = {
     {
       id: 'word-1',
       text: '버킷',
-      inheritGlobal: true,
+      inheritTypography: true,
+      inheritColor: true,
       font: 'Paperlogy, sans-serif',
       size: 48,
       weight: 700,
@@ -216,7 +224,8 @@ const defaultSettings: StudioSettings = {
     {
       id: 'word-2',
       text: 'LAB',
-      inheritGlobal: false,
+      inheritTypography: false,
+      inheritColor: false,
       font: 'Paperlogy, sans-serif',
       size: 48,
       weight: 700,
@@ -290,10 +299,26 @@ function hasBaseSettings(value: unknown): value is Omit<StudioSettings, 'globalS
   );
 }
 
-function isWordStyle(value: unknown): value is WordStyle {
-  if (!isTypographyStyle(value)) return false;
-  const item = value as Partial<WordStyle>;
-  return typeof item.id === 'string' && typeof item.text === 'string' && typeof item.inheritGlobal === 'boolean';
+function migrateWordStyle(value: unknown): WordStyle | null {
+  if (!isTypographyStyle(value)) return null;
+  const item = value as Partial<WordStyle & LegacyInheritedWordStyle>;
+  if (typeof item.id !== 'string' || typeof item.text !== 'string') return null;
+  const inheritTypography = typeof item.inheritTypography === 'boolean' ? item.inheritTypography : item.inheritGlobal;
+  const inheritColor = typeof item.inheritColor === 'boolean' ? item.inheritColor : item.inheritGlobal;
+  if (typeof inheritTypography !== 'boolean' || typeof inheritColor !== 'boolean') return null;
+  return {
+    id: item.id,
+    text: item.text,
+    inheritTypography,
+    inheritColor,
+    font: value.font,
+    size: value.size,
+    weight: value.weight,
+    tracking: value.tracking,
+    color: value.color,
+    offsetX: value.offsetX,
+    offsetY: value.offsetY,
+  };
 }
 
 function isSloganLineStyle(value: unknown): value is SloganLineStyle {
@@ -326,12 +351,19 @@ function migrateSettings(value: unknown): StudioSettings | null {
   if (!hasBaseSettings(value)) return null;
   const item = value as Partial<StudioSettings & LegacyStudioSettings>;
 
-  if (isTypographyStyle(item.globalStyle) && Array.isArray(item.words) && item.words.length > 0 && item.words.every(isWordStyle)) {
+  const migratedWords = Array.isArray(item.words) ? item.words.map(migrateWordStyle) : [];
+  if (isTypographyStyle(item.globalStyle) && migratedWords.length > 0 && migratedWords.every((word): word is WordStyle => word !== null)) {
+    const words = migratedWords.map((word, index) => {
+      const storedWord = item.words?.[index] as Partial<LegacyInheritedWordStyle> | undefined;
+      return storedWord?.inheritGlobal === true
+        ? { ...word, offsetX: item.globalStyle!.offsetX, offsetY: item.globalStyle!.offsetY }
+        : word;
+    });
     return {
       ...defaultSettings,
       ...item,
       globalStyle: { ...defaultSettings.globalStyle, ...item.globalStyle },
-      words: item.words.map((word) => ({ ...word })),
+      words,
       slogan: migrateSlogan(item.slogan),
       customIcon: isCustomIcon(item.customIcon) ? { ...item.customIcon } : null,
     } as StudioSettings;
@@ -361,8 +393,8 @@ function migrateSettings(value: unknown): StudioSettings | null {
         offsetY: item.first.offsetY,
       },
       words: [
-        { id: 'legacy-word-1', inheritGlobal: true, ...item.first },
-        { id: 'legacy-word-2', inheritGlobal: false, ...item.second },
+        { id: 'legacy-word-1', inheritTypography: true, inheritColor: true, ...item.first },
+        { id: 'legacy-word-2', inheritTypography: false, inheritColor: false, ...item.second },
       ],
       slogan: structuredClone(defaultSettings.slogan),
     };
@@ -472,9 +504,21 @@ function CustomIconButton({ icon, active, onSelect }: { icon: CustomIcon; active
   );
 }
 
+function resolveWordStyle(word: WordStyle, globalStyle: TypographyStyle): TypographyStyle {
+  return {
+    font: word.inheritTypography ? globalStyle.font : word.font,
+    size: word.inheritTypography ? globalStyle.size : word.size,
+    weight: word.inheritTypography ? globalStyle.weight : word.weight,
+    tracking: word.inheritTypography ? globalStyle.tracking : word.tracking,
+    offsetX: word.offsetX,
+    offsetY: word.offsetY,
+    color: word.inheritColor ? globalStyle.color : word.color,
+  };
+}
+
 function LogoLockup({ settings }: { settings: StudioSettings }) {
   const wordStyle = (word: WordStyle) => {
-    const resolved = word.inheritGlobal ? settings.globalStyle : word;
+    const resolved = resolveWordStyle(word, settings.globalStyle);
     return {
       fontFamily: resolved.font,
       fontSize: resolved.size,
@@ -650,6 +694,10 @@ function ColorField({ label, value, disabled = false, onChange }: { label: strin
 function TypographyFields({
   value,
   disabled = false,
+  typographyDisabled = disabled,
+  colorDisabled = disabled,
+  offsetDisabled = disabled,
+  showOffsets = true,
   sizeMin = 24,
   sizeMax = 86,
   trackingStep = 0.5,
@@ -657,30 +705,36 @@ function TypographyFields({
 }: {
   value: TypographyStyle;
   disabled?: boolean;
+  typographyDisabled?: boolean;
+  colorDisabled?: boolean;
+  offsetDisabled?: boolean;
+  showOffsets?: boolean;
   sizeMin?: number;
   sizeMax?: number;
   trackingStep?: number;
-  onChange: (value: TypographyStyle) => void;
+  onChange: (value: TypographyStyle, changedKey: keyof TypographyStyle) => void;
 }) {
-  const set = <K extends keyof TypographyStyle>(key: K, next: TypographyStyle[K]) => onChange({ ...value, [key]: next });
+  const set = <K extends keyof TypographyStyle>(key: K, next: TypographyStyle[K]) => onChange({ ...value, [key]: next }, key);
   return (
-    <div className={`typography-fields${disabled ? ' disabled' : ''}`}>
-      <label className="select-field">
+    <div className="typography-fields">
+      <label className={`select-field${typographyDisabled ? ' disabled' : ''}`}>
         <span>글꼴</span>
-        <select value={value.font} disabled={disabled} onChange={(event) => set('font', event.target.value)}>
+        <select value={value.font} disabled={typographyDisabled} onChange={(event) => set('font', event.target.value)}>
           {fontOptions.map((font) => <option key={font.family} value={font.family}>{font.label} · {font.source}</option>)}
         </select>
       </label>
       <div className="field-grid two">
-        <RangeField label="크기" value={value.size} min={sizeMin} max={sizeMax} suffix="px" disabled={disabled} onChange={(next) => set('size', next)} />
-        <RangeField label="굵기" value={value.weight} min={300} max={900} step={100} disabled={disabled} onChange={(next) => set('weight', next)} />
+        <RangeField label="크기" value={value.size} min={sizeMin} max={sizeMax} suffix="px" disabled={typographyDisabled} onChange={(next) => set('size', next)} />
+        <RangeField label="굵기" value={value.weight} min={300} max={900} step={100} disabled={typographyDisabled} onChange={(next) => set('weight', next)} />
       </div>
-      <RangeField label="자간" value={value.tracking} min={-6} max={12} step={trackingStep} suffix="px" disabled={disabled} onChange={(next) => set('tracking', next)} />
-      <div className="field-grid two">
-        <RangeField label="가로 오프셋" value={value.offsetX} min={-60} max={60} suffix="px" disabled={disabled} onChange={(next) => set('offsetX', next)} />
-        <RangeField label="세로 오프셋" value={value.offsetY} min={-40} max={40} suffix="px" disabled={disabled} onChange={(next) => set('offsetY', next)} />
-      </div>
-      <ColorField label="글자 색상" value={value.color} disabled={disabled} onChange={(next) => set('color', next)} />
+      <RangeField label="자간" value={value.tracking} min={-6} max={12} step={trackingStep} suffix="px" disabled={typographyDisabled} onChange={(next) => set('tracking', next)} />
+      {showOffsets && (
+        <div className="field-grid two">
+          <RangeField label="가로 오프셋" value={value.offsetX} min={-60} max={60} suffix="px" disabled={offsetDisabled} onChange={(next) => set('offsetX', next)} />
+          <RangeField label="세로 오프셋" value={value.offsetY} min={-40} max={40} suffix="px" disabled={offsetDisabled} onChange={(next) => set('offsetY', next)} />
+        </div>
+      )}
+      <ColorField label="글자 색상" value={value.color} disabled={colorDisabled} onChange={(next) => set('color', next)} />
     </div>
   );
 }
@@ -690,12 +744,12 @@ function GlobalStyleEditor({ style, onChange }: { style: TypographyStyle; onChan
     <details className="control-section global-style-editor" open>
       <summary>
         <span className="section-index all">ALL</span>
-        <span><strong>전체 텍스트 속성</strong><small>상위 속성을 따르는 단어에 적용</small></span>
+        <span><strong>전체 텍스트 속성</strong><small>폰트 또는 색상을 따르는 단어에 적용</small></span>
         <ChevronDown size={16} aria-hidden="true" />
       </summary>
       <div className="section-content">
-        <p className="inherit-help">글꼴, 크기, 굵기, 자간, 색상과 오프셋을 한 번에 조절합니다.</p>
-        <TypographyFields value={style} onChange={onChange} />
+        <p className="inherit-help">각 단어에서 폰트 속성과 색상 따름을 독립적으로 선택하고, 위치는 단어별로 조절합니다.</p>
+        <TypographyFields value={style} showOffsets={false} onChange={onChange} />
       </div>
     </details>
   );
@@ -753,7 +807,8 @@ function WordEditor({
   globalStyle,
   canRemove,
   onChange,
-  onToggleInheritance,
+  onToggleTypographyInheritance,
+  onToggleColorInheritance,
   onRemove,
 }: {
   index: number;
@@ -761,11 +816,12 @@ function WordEditor({
   globalStyle: TypographyStyle;
   canRemove: boolean;
   onChange: (word: WordStyle) => void;
-  onToggleInheritance: (checked: boolean) => void;
+  onToggleTypographyInheritance: (checked: boolean) => void;
+  onToggleColorInheritance: (checked: boolean) => void;
   onRemove: () => void;
 }) {
   const set = <K extends keyof WordStyle>(key: K, value: WordStyle[K]) => onChange({ ...word, [key]: value });
-  const resolvedStyle = word.inheritGlobal ? globalStyle : word;
+  const resolvedStyle = resolveWordStyle(word, globalStyle);
   return (
     <details className="control-section word-editor" open={index === 0}>
       <summary>
@@ -775,11 +831,23 @@ function WordEditor({
       </summary>
       <div className="section-content">
         <label className="text-field"><span>텍스트</span><input value={word.text} maxLength={12} onChange={(event) => set('text', event.target.value)} /></label>
-        <label className="inherit-toggle">
-          <input type="checkbox" checked={word.inheritGlobal} onChange={(event) => onToggleInheritance(event.target.checked)} />
-          <span><strong>상위 속성을 따름</strong><small>{word.inheritGlobal ? '전체 텍스트 속성이 그대로 적용됩니다.' : '이 단어의 속성을 개별 조절합니다.'}</small></span>
-        </label>
-        <TypographyFields value={resolvedStyle} disabled={word.inheritGlobal} onChange={(next) => onChange({ ...word, ...next })} />
+        <div className="inherit-options" role="group" aria-label="상위 속성 따르기">
+          <label className="inherit-toggle">
+            <input type="checkbox" checked={word.inheritTypography} onChange={(event) => onToggleTypographyInheritance(event.target.checked)} />
+            <span><strong>폰트 속성 따름</strong><small>글꼴 · 크기 · 굵기 · 자간</small></span>
+          </label>
+          <label className="inherit-toggle color-inherit-toggle">
+            <input type="checkbox" checked={word.inheritColor} onChange={(event) => onToggleColorInheritance(event.target.checked)} />
+            <span><strong>색상 따름</strong><small>전체 글자 색상만 적용</small></span>
+          </label>
+        </div>
+        <TypographyFields
+          value={resolvedStyle}
+          typographyDisabled={word.inheritTypography}
+          colorDisabled={word.inheritColor}
+          offsetDisabled={false}
+          onChange={(next, changedKey) => onChange({ ...word, [changedKey]: next[changedKey] })}
+        />
         <button type="button" className="remove-word-button" disabled={!canRemove} onClick={onRemove}><Trash2 size={14} /> 이 단어 삭제</button>
       </div>
     </details>
@@ -938,8 +1006,11 @@ export default function HomePage() {
     const word: WordStyle = {
       id: window.crypto.randomUUID(),
       text: `새단어${nextIndex}`,
-      inheritGlobal: true,
+      inheritTypography: true,
+      inheritColor: true,
       ...settings.globalStyle,
+      offsetX: 0,
+      offsetY: 0,
     };
     setSettings((current) => ({ ...current, words: [...current.words, word] }));
     flash(`${nextIndex}번째 단어를 추가했습니다.`);
@@ -971,18 +1042,24 @@ export default function HomePage() {
       <div className="studio-layout">
         <aside className="controls-panel entrance entrance-2" aria-label="로고 속성 편집">
           <div className="panel-heading"><span><Type size={15} /> EDITOR</span><h2>로고 구성</h2><p>아이콘과 여러 단어의 모양을 각각 조절합니다.</p></div>
-          <div className="layout-control">
-            <label>전체 배치</label>
-            <SegmentedControl value={settings.layout} onChange={(value) => update('layout', value)} />
-            <div className="layout-ranges">
-              <RangeField label="단어 간격" value={settings.gap} min={0} max={40} suffix="px" onChange={(value) => update('gap', value)} />
-              <PositionControl x={settings.logoOffsetX} y={settings.logoOffsetY} onChange={({ x, y }) => setSettings((current) => ({ ...current, logoOffsetX: x, logoOffsetY: y }))} />
-              <div className="field-grid two">
-                <RangeField label="로고 가로 위치" value={settings.logoOffsetX} min={-120} max={120} suffix="px" onChange={(value) => update('logoOffsetX', value)} />
-                <RangeField label="로고 세로 위치" value={settings.logoOffsetY} min={-80} max={80} suffix="px" onChange={(value) => update('logoOffsetY', value)} />
+          <details className="control-section layout-control">
+            <summary>
+              <span className="section-index layout">LAY</span>
+              <span><strong>전체 배치</strong><small>{settings.layout === 'horizontal' ? '가로 배치' : '세로 배치'} · 단어 간격 {settings.gap}px</small></span>
+              <ChevronDown size={16} aria-hidden="true" />
+            </summary>
+            <div className="section-content layout-section-content">
+              <SegmentedControl value={settings.layout} onChange={(value) => update('layout', value)} />
+              <div className="layout-ranges">
+                <RangeField label="단어 간격" value={settings.gap} min={0} max={40} suffix="px" onChange={(value) => update('gap', value)} />
+                <PositionControl x={settings.logoOffsetX} y={settings.logoOffsetY} onChange={({ x, y }) => setSettings((current) => ({ ...current, logoOffsetX: x, logoOffsetY: y }))} />
+                <div className="field-grid two">
+                  <RangeField label="로고 가로 위치" value={settings.logoOffsetX} min={-120} max={120} suffix="px" onChange={(value) => update('logoOffsetX', value)} />
+                  <RangeField label="로고 세로 위치" value={settings.logoOffsetY} min={-80} max={80} suffix="px" onChange={(value) => update('logoOffsetY', value)} />
+                </div>
               </div>
             </div>
-          </div>
+          </details>
 
           <details className="control-section" open>
             <summary>
@@ -992,19 +1069,22 @@ export default function HomePage() {
             </summary>
             <div className="section-content">
               <div className="icon-library-heading">
-                <div><strong>추천 · 최근 선택</strong><span>{iconOptions.length}개 기본 아이콘</span></div>
+                <div><strong>{showAllIcons ? '전체 아이콘' : '추천 · 최근 선택'}</strong><span>{iconOptions.length}개 기본 아이콘</span></div>
                 <button type="button" className={showAllIcons ? 'open' : ''} aria-expanded={showAllIcons} onClick={() => setShowAllIcons((current) => !current)}>{showAllIcons ? '접기' : '더보기'} <ChevronDown size={13} /></button>
               </div>
-              <div className="icon-grid quick-icons" role="group" aria-label="추천 및 최근 아이콘">
-                {quickIconNames.map((name) => {
-                  const option = iconOptions.find((item) => item.name === name)!;
-                  return <BuiltInIconButton key={name} option={option} active={settings.icon === name} onSelect={() => selectIcon(name)} />;
-                })}
-                {settings.customIcon && <CustomIconButton icon={settings.customIcon} active={settings.icon === 'custom'} onSelect={() => selectIcon('custom')} />}
-              </div>
+              {!showAllIcons && (
+                <div className="icon-grid quick-icons" role="group" aria-label="추천 및 최근 아이콘">
+                  {quickIconNames.map((name) => {
+                    const option = iconOptions.find((item) => item.name === name)!;
+                    return <BuiltInIconButton key={name} option={option} active={settings.icon === name} onSelect={() => selectIcon(name)} />;
+                  })}
+                  {settings.customIcon && <CustomIconButton icon={settings.customIcon} active={settings.icon === 'custom'} onSelect={() => selectIcon('custom')} />}
+                </div>
+              )}
               {showAllIcons && (
                 <div className="icon-library-more">
                   <div className="icon-grid" role="group" aria-label="전체 아이콘">
+                    {settings.customIcon && <CustomIconButton icon={settings.customIcon} active={settings.icon === 'custom'} onSelect={() => selectIcon('custom')} />}
                     {iconOptions.map((option) => <BuiltInIconButton key={option.name} option={option} active={settings.icon === option.name} onSelect={() => selectIcon(option.name)} />)}
                   </div>
                 </div>
@@ -1039,7 +1119,8 @@ export default function HomePage() {
               globalStyle={settings.globalStyle}
               canRemove={settings.words.length > 1}
               onChange={(next) => updateWord(word.id, next)}
-              onToggleInheritance={(checked) => updateWord(word.id, { ...word, inheritGlobal: checked })}
+              onToggleTypographyInheritance={(checked) => updateWord(word.id, { ...word, inheritTypography: checked })}
+              onToggleColorInheritance={(checked) => updateWord(word.id, { ...word, inheritColor: checked })}
               onRemove={() => removeWord(word.id)}
             />
           ))}
@@ -1062,8 +1143,8 @@ export default function HomePage() {
             {palettes.map((palette) => {
               const firstWord = settings.words[0];
               const secondWord = settings.words[1];
-              const firstColor = firstWord ? (firstWord.inheritGlobal ? settings.globalStyle.color : firstWord.color) : settings.globalStyle.color;
-              const secondColor = secondWord ? (secondWord.inheritGlobal ? settings.globalStyle.color : secondWord.color) : palette.second;
+              const firstColor = firstWord ? (firstWord.inheritColor ? settings.globalStyle.color : firstWord.color) : settings.globalStyle.color;
+              const secondColor = secondWord ? (secondWord.inheritColor ? settings.globalStyle.color : secondWord.color) : palette.second;
               const isActive = settings.iconBackground === palette.background && firstColor === palette.first && secondColor === palette.second;
               return (
                 <button key={palette.name} type="button" className={isActive ? 'active' : ''} aria-label={`${palette.name} 적용`} aria-pressed={isActive} onClick={() => setSettings((current) => ({
@@ -1071,7 +1152,7 @@ export default function HomePage() {
                   iconColor: palette.icon,
                   iconBackground: palette.background,
                   globalStyle: { ...current.globalStyle, color: palette.first },
-                  words: current.words.map((word, index) => word.inheritGlobal ? word : { ...word, color: index === 0 ? palette.first : palette.second }),
+                  words: current.words.map((word, index) => word.inheritColor ? word : { ...word, color: index === 0 ? palette.first : palette.second }),
                 }))}>
                   <i style={{ background: palette.background }} /><i style={{ background: palette.first }} /><i style={{ background: palette.second }} /><span>{palette.name}</span>
                 </button>
