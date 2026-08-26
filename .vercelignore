@@ -1,0 +1,6 @@
+.vinext
+dist
+.wrangler
+outputs
+work
+coverage
