@@ -43,6 +43,7 @@ import {
   Gem,
   Globe2,
   GraduationCap,
+  Grid3X3,
   HandCoins,
   Headphones,
   Heart,
@@ -124,6 +125,7 @@ type BuiltInIconName =
   | 'heart-pulse' | 'stethoscope';
 type IconName = BuiltInIconName | 'custom';
 type TextAlign = 'left' | 'center' | 'right';
+type PreviewElementKey = 'icon' | `word:${string}` | `slogan:${number}`;
 
 type CustomIcon = {
   dataUrl: string;
@@ -216,6 +218,7 @@ const STORAGE_KEYS = {
   legacyDraft: 'logo-studio:draft:v1',
   legacyCombinations: 'logo-studio:combinations:v1',
   recentIcons: 'logo-studio:recent-icons:v1',
+  previewGrid: 'logo-studio:preview-grid:v1',
 };
 
 const fontOptions = [
@@ -706,27 +709,35 @@ function createRandomPalette(canvasColor: string): ColorPalette {
   };
 }
 
-function LogoMark({ settings }: { settings: StudioSettings }) {
+function LogoMark({ settings, interactive = false, selected = false, onSelect }: { settings: StudioSettings; interactive?: boolean; selected?: boolean; onSelect?: () => void }) {
   const Icon = iconOptions.find((option) => option.name === settings.icon)?.Icon ?? Home;
   const size = settings.iconSize;
   const glyphSize = Math.round(settings.iconSize * 0.53);
-  return (
-    <span
-      className={`logo-mark shape-${settings.iconShape}`}
-      style={{
-        width: size,
-        height: size,
-        color: settings.iconColor,
-        background: settings.iconShape === 'plain' ? 'transparent' : settings.iconBackground,
-      }}
-      aria-hidden="true"
+  const content = settings.icon === 'custom' && settings.customIcon ? (
+    <Image className="custom-logo-image" src={settings.customIcon.dataUrl} alt="" width={glyphSize} height={glyphSize} unoptimized />
+  ) : (
+    <Icon size={glyphSize} strokeWidth={2.35} />
+  );
+  const style = {
+    width: size,
+    height: size,
+    color: settings.iconColor,
+    background: settings.iconShape === 'plain' ? 'transparent' : settings.iconBackground,
+  };
+
+  return interactive ? (
+    <button
+      type="button"
+      className={`logo-mark preview-edit-target shape-${settings.iconShape}${selected ? ' selected' : ''}`}
+      style={style}
+      aria-label="아이콘 편집기로 이동"
+      aria-pressed={selected}
+      onClick={onSelect}
     >
-      {settings.icon === 'custom' && settings.customIcon ? (
-        <Image className="custom-logo-image" src={settings.customIcon.dataUrl} alt="" width={glyphSize} height={glyphSize} unoptimized />
-      ) : (
-        <Icon size={glyphSize} strokeWidth={2.35} />
-      )}
-    </span>
+      {content}
+    </button>
+  ) : (
+    <span className={`logo-mark shape-${settings.iconShape}`} style={style} aria-hidden="true">{content}</span>
   );
 }
 
@@ -755,7 +766,7 @@ function resolveWordStyle(word: WordStyle, globalStyle: TypographyStyle): Typogr
   };
 }
 
-function LogoLockup({ settings }: { settings: StudioSettings }) {
+function LogoLockup({ settings, interactive = false, selectedElement, onSelectElement }: { settings: StudioSettings; interactive?: boolean; selectedElement?: PreviewElementKey | null; onSelectElement?: (element: PreviewElementKey) => void }) {
   const wordStyle = (word: WordStyle) => {
     const resolved = resolveWordStyle(word, settings.globalStyle);
     return {
@@ -770,15 +781,22 @@ function LogoLockup({ settings }: { settings: StudioSettings }) {
 
   return (
     <div className={`logo-lockup layout-${settings.layout}`} style={{ gap: settings.iconGap }}>
-      <LogoMark settings={settings} />
+      <LogoMark settings={settings} interactive={interactive} selected={selectedElement === 'icon'} onSelect={() => onSelectElement?.('icon')} />
       <div className="logo-words" style={{ gap: settings.gap }}>
-        {settings.words.map((word) => <span key={word.id} style={wordStyle(word)}>{word.text}</span>)}
+        {settings.words.map((word, index) => {
+          const key: PreviewElementKey = `word:${word.id}`;
+          return interactive ? (
+            <button key={word.id} type="button" className={`preview-edit-target${selectedElement === key ? ' selected' : ''}`} style={wordStyle(word)} aria-label={`${index + 1}번째 단어 편집기로 이동`} aria-pressed={selectedElement === key} onClick={() => onSelectElement?.(key)}>{word.text}</button>
+          ) : (
+            <span key={word.id} style={wordStyle(word)}>{word.text}</span>
+          );
+        })}
       </div>
     </div>
   );
 }
 
-function SloganBlock({ slogan }: { slogan: SloganSettings }) {
+function SloganBlock({ slogan, interactive = false, selectedElement, onSelectElement }: { slogan: SloganSettings; interactive?: boolean; selectedElement?: PreviewElementKey | null; onSelectElement?: (element: PreviewElementKey) => void }) {
   const lineStyle = (line: SloganLineStyle) => ({
     fontFamily: line.font,
     fontSize: line.size,
@@ -790,18 +808,24 @@ function SloganBlock({ slogan }: { slogan: SloganSettings }) {
 
   return (
     <div
-      className="slogan-block"
+      className={`slogan-block align-${slogan.align}`}
       style={{ textAlign: slogan.align, gap: slogan.lineGap }}
       aria-label="로고 슬로건"
     >
-      {slogan.lines.map((line, index) => line.text.trim() && (
-        <span key={index} className={index === 0 ? 'primary' : ''} style={lineStyle(line)}>{line.text}</span>
-      ))}
+      {slogan.lines.map((line, index) => {
+        if (!line.text.trim()) return null;
+        const key: PreviewElementKey = `slogan:${index}`;
+        return interactive ? (
+          <button key={index} type="button" className={`preview-edit-target${index === 0 ? ' primary' : ''}${selectedElement === key ? ' selected' : ''}`} style={lineStyle(line)} aria-label={`${index + 1}번째 슬로건 편집기로 이동`} aria-pressed={selectedElement === key} onClick={() => onSelectElement?.(key)}>{line.text}</button>
+        ) : (
+          <span key={index} className={index === 0 ? 'primary' : ''} style={lineStyle(line)}>{line.text}</span>
+        );
+      })}
     </div>
   );
 }
 
-function LogoComposition({ settings }: { settings: StudioSettings }) {
+function LogoComposition({ settings, interactive = false, selectedElement, onSelectElement }: { settings: StudioSettings; interactive?: boolean; selectedElement?: PreviewElementKey | null; onSelectElement?: (element: PreviewElementKey) => void }) {
   return (
     <div
       className="brand-composition"
@@ -811,24 +835,33 @@ function LogoComposition({ settings }: { settings: StudioSettings }) {
         '--logo-offset-y': `${settings.logoOffsetY}px`,
       } as CSSProperties}
     >
-      <LogoLockup settings={settings} />
-      {settings.slogan.visible && <SloganBlock slogan={settings.slogan} />}
+      <LogoLockup settings={settings} interactive={interactive} selectedElement={selectedElement} onSelectElement={onSelectElement} />
+      {settings.slogan.visible && <SloganBlock slogan={settings.slogan} interactive={interactive} selectedElement={selectedElement} onSelectElement={onSelectElement} />}
     </div>
   );
 }
 
-function LogoCanvas({ settings, thumbnail = false }: { settings: StudioSettings; thumbnail?: boolean }) {
+function LogoCanvas({ settings, thumbnail = false, showGrid = false, selectedElement, onSelectElement }: { settings: StudioSettings; thumbnail?: boolean; showGrid?: boolean; selectedElement?: PreviewElementKey | null; onSelectElement?: (element: PreviewElementKey) => void }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0);
 
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-    const updateScale = () => setScale(Math.min(viewport.clientWidth / LOGO_CANVAS_WIDTH, viewport.clientHeight / LOGO_CANVAS_HEIGHT));
+    const updateScale = () => {
+      if (viewport.clientWidth === 0 || viewport.clientHeight === 0) return;
+      setScale(Math.min(viewport.clientWidth / LOGO_CANVAS_WIDTH, viewport.clientHeight / LOGO_CANVAS_HEIGHT));
+    };
     updateScale();
+    const frame = window.requestAnimationFrame(updateScale);
     const observer = new ResizeObserver(updateScale);
     observer.observe(viewport);
-    return () => observer.disconnect();
+    window.addEventListener('resize', updateScale);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener('resize', updateScale);
+    };
   }, []);
 
   return (
@@ -840,12 +873,12 @@ function LogoCanvas({ settings, thumbnail = false }: { settings: StudioSettings;
             width: LOGO_CANVAS_WIDTH,
             height: LOGO_CANVAS_HEIGHT,
             backgroundColor: settings.canvasColor,
-            backgroundImage: `radial-gradient(${hexToRgba(settings.globalStyle.color, 0.11)} 0.8px, transparent 0.8px)`,
+            backgroundImage: showGrid ? `radial-gradient(${hexToRgba(settings.globalStyle.color, 0.11)} 0.8px, transparent 0.8px)` : 'none',
             transform: `scale(${scale})`,
           }}
         >
-          <div className="canvas-rulers" aria-hidden="true"><span /><span /></div>
-          <LogoComposition settings={settings} />
+          {showGrid && <div className="canvas-rulers" aria-hidden="true"><span /><span /></div>}
+          <LogoComposition settings={settings} interactive={!thumbnail && Boolean(onSelectElement)} selectedElement={selectedElement} onSelectElement={onSelectElement} />
           {!thumbnail && <span className="canvas-size">1200 × 600</span>}
         </div>
       </div>
@@ -995,12 +1028,12 @@ function GlobalStyleEditor({ style, onChange }: { style: TypographyStyle; onChan
   );
 }
 
-function SloganEditor({ slogan, onChange }: { slogan: SloganSettings; onChange: (slogan: SloganSettings) => void }) {
+function SloganEditor({ slogan, selectedLineIndex = null, onChange }: { slogan: SloganSettings; selectedLineIndex?: number | null; onChange: (slogan: SloganSettings) => void }) {
   const set = <K extends keyof SloganSettings>(key: K, value: SloganSettings[K]) => onChange({ ...slogan, [key]: value });
   const updateLine = (index: number, line: SloganLineStyle) => set('lines', slogan.lines.map((current, lineIndex) => lineIndex === index ? line : current));
   const removeLine = (index: number) => set('lines', slogan.lines.filter((_, lineIndex) => lineIndex !== index));
   return (
-    <details className="control-section slogan-editor" open>
+    <details id="editor-slogan" className={`control-section slogan-editor${selectedLineIndex !== null ? ' preview-linked-active' : ''}`} open>
       <summary>
         <span className="section-index slogan">SUB</span>
         <span><strong>슬로건</strong><small>{slogan.visible ? `${slogan.lines.length}개 문구` : '숨김'}</small></span>
@@ -1027,7 +1060,7 @@ function SloganEditor({ slogan, onChange }: { slogan: SloganSettings; onChange: 
           </div>
 
           {slogan.lines.map((line, index) => (
-            <div className="slogan-line-editor" key={index}>
+            <div id={`editor-slogan-line-${index}`} className={`slogan-line-editor${selectedLineIndex === index ? ' preview-linked-active' : ''}`} key={index}>
               <div className="slogan-line-heading">
                 <div><strong>슬로건 {index + 1}</strong><span>{index === 0 ? '기본 문구' : '추가 문구'}</span></div>
                 {slogan.lines.length > 1 && (
@@ -1048,6 +1081,7 @@ function WordEditor({
   index,
   word,
   globalStyle,
+  active,
   canRemove,
   onChange,
   onToggleTypographyInheritance,
@@ -1057,6 +1091,7 @@ function WordEditor({
   index: number;
   word: WordStyle;
   globalStyle: TypographyStyle;
+  active: boolean;
   canRemove: boolean;
   onChange: (word: WordStyle) => void;
   onToggleTypographyInheritance: (checked: boolean) => void;
@@ -1066,7 +1101,7 @@ function WordEditor({
   const set = <K extends keyof WordStyle>(key: K, value: WordStyle[K]) => onChange({ ...word, [key]: value });
   const resolvedStyle = resolveWordStyle(word, globalStyle);
   return (
-    <details className="control-section word-editor" open={index === 0}>
+    <details id={`editor-word-${word.id}`} className={`control-section word-editor${active ? ' preview-linked-active' : ''}`} open={index === 0}>
       <summary>
         <span className="section-index">{String(index + 1).padStart(2, '0')}</span>
         <span><strong>로고 · {index + 1}번째 단어</strong><small>{word.text}</small></span>
@@ -1106,6 +1141,8 @@ export default function HomePage() {
   const [recentIcons, setRecentIcons] = useState<BuiltInIconName[]>(recommendedIconNames.slice(0, 3));
   const [showAllIcons, setShowAllIcons] = useState(false);
   const [randomPalette, setRandomPalette] = useState<ColorPalette | null>(null);
+  const [showPreviewGrid, setShowPreviewGrid] = useState(true);
+  const [selectedPreviewElement, setSelectedPreviewElement] = useState<PreviewElementKey | null>(null);
 
   useEffect(() => {
     const currentDraft = readStorage<unknown>(STORAGE_KEYS.draft, null);
@@ -1114,6 +1151,7 @@ export default function HomePage() {
     const currentCombinations = readStorage<unknown>(STORAGE_KEYS.combinations, null);
     const legacyCombinations = readStorage<unknown>(STORAGE_KEYS.legacyCombinations, []);
     const storedRecentIcons = readStorage<unknown>(STORAGE_KEYS.recentIcons, []);
+    const storedPreviewGrid = readStorage<unknown>(STORAGE_KEYS.previewGrid, true);
     const rawCombinations = Array.isArray(currentCombinations) ? currentCombinations : legacyCombinations;
     const restoredCombinations = Array.isArray(rawCombinations)
       ? rawCombinations.map(migrateCombination).filter((item): item is SavedCombination => item !== null)
@@ -1125,6 +1163,7 @@ export default function HomePage() {
         const validRecentIcons = storedRecentIcons.filter((name): name is BuiltInIconName => typeof name === 'string' && iconOptions.some((option) => option.name === name));
         if (validRecentIcons.length > 0) setRecentIcons(validRecentIcons.slice(0, 6));
       }
+      if (typeof storedPreviewGrid === 'boolean') setShowPreviewGrid(storedPreviewGrid);
       writeStorage(STORAGE_KEYS.combinations, restoredCombinations);
       setReady(true);
     });
@@ -1219,6 +1258,7 @@ export default function HomePage() {
   function loadCombination(item: SavedCombination) {
     setSettings(structuredClone(item.settings));
     setActiveId(item.id);
+    setSelectedPreviewElement(null);
     flash(`${item.name} 조합을 불러왔습니다.`);
   }
 
@@ -1241,7 +1281,38 @@ export default function HomePage() {
   function resetSettings() {
     setSettings(structuredClone(defaultSettings));
     setActiveId(null);
+    setSelectedPreviewElement(null);
     flash('기본 설정으로 되돌렸습니다.');
+  }
+
+  function togglePreviewGrid() {
+    setShowPreviewGrid((current) => {
+      const next = !current;
+      writeStorage(STORAGE_KEYS.previewGrid, next);
+      return next;
+    });
+  }
+
+  function navigateToEditor(element: PreviewElementKey) {
+    setSelectedPreviewElement(element);
+
+    const sloganIndex = element.startsWith('slogan:') ? Number(element.slice('slogan:'.length)) : null;
+    const sectionId = element === 'icon'
+      ? 'editor-icon'
+      : element.startsWith('word:')
+        ? `editor-word-${element.slice('word:'.length)}`
+        : 'editor-slogan';
+    const section = document.getElementById(sectionId) as HTMLDetailsElement | null;
+    if (!section) return;
+
+    section.open = true;
+    window.requestAnimationFrame(() => {
+      const target = sloganIndex === null ? section.querySelector('summary') : document.getElementById(`editor-slogan-line-${sloganIndex}`);
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      target?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
+      const focusTarget = sloganIndex === null ? target : target?.querySelector('textarea');
+      if (focusTarget instanceof HTMLElement) focusTarget.focus({ preventScroll: true });
+    });
   }
 
   function addWord() {
@@ -1286,6 +1357,7 @@ export default function HomePage() {
       return;
     }
     setSettings((current) => ({ ...current, words: current.words.filter((word) => word.id !== id) }));
+    if (selectedPreviewElement === `word:${id}`) setSelectedPreviewElement(null);
   }
 
   function applyPalette(palette: ColorPalette) {
@@ -1342,7 +1414,7 @@ export default function HomePage() {
             </div>
           </details>
 
-          <details className="control-section" open>
+          <details id="editor-icon" className={`control-section${selectedPreviewElement === 'icon' ? ' preview-linked-active' : ''}`} open>
             <summary>
               <span className="section-index">00</span>
               <span><strong>아이콘</strong><small>{iconOptions.length}개 · {settings.iconShape === 'rounded' ? '둥근 사각형' : settings.iconShape === 'circle' ? '원형' : '배경 없음'}</small></span>
@@ -1397,6 +1469,7 @@ export default function HomePage() {
               index={index}
               word={word}
               globalStyle={settings.globalStyle}
+              active={selectedPreviewElement === `word:${word.id}`}
               canRemove={settings.words.length > 1}
               onChange={(next) => updateWord(word.id, next)}
               onToggleTypographyInheritance={(checked) => updateWord(word.id, { ...word, inheritTypography: checked })}
@@ -1404,7 +1477,11 @@ export default function HomePage() {
               onRemove={() => removeWord(word.id)}
             />
           ))}
-          <SloganEditor slogan={settings.slogan} onChange={(slogan) => update('slogan', slogan)} />
+          <SloganEditor
+            slogan={settings.slogan}
+            selectedLineIndex={selectedPreviewElement?.startsWith('slogan:') ? Number(selectedPreviewElement.slice('slogan:'.length)) : null}
+            onChange={(slogan) => update('slogan', slogan)}
+          />
 
           <div className="add-element-area">
             <button type="button" className="add-word-button" onClick={addWord}><Plus size={15} /> 단어 추가</button>
@@ -1416,10 +1493,23 @@ export default function HomePage() {
         <section className="preview-stage entrance entrance-3" aria-label="로고 실시간 미리보기">
           <div className="stage-toolbar">
             <div><span className="live-dot" /><strong>실시간 미리보기</strong><small>100%</small></div>
-            <div><button type="button" className="toolbar-button" onClick={copySettings}><Copy size={15} /> 설정 복사</button><ColorField label="캔버스" value={settings.canvasColor} onChange={(value) => update('canvasColor', value)} /></div>
+            <div className="stage-actions">
+              <button type="button" className="toolbar-button" onClick={copySettings}><Copy size={15} /><span>설정 복사</span></button>
+              <button
+                type="button"
+                className={`toolbar-button grid-toggle${showPreviewGrid ? ' active' : ''}`}
+                aria-label={showPreviewGrid ? '모눈 배경 끄기' : '모눈 배경 켜기'}
+                aria-pressed={showPreviewGrid}
+                title={showPreviewGrid ? '모눈 배경 끄기' : '모눈 배경 켜기'}
+                onClick={togglePreviewGrid}
+              >
+                <Grid3X3 size={15} /><span>{showPreviewGrid ? '모눈 끄기' : '모눈 켜기'}</span>
+              </button>
+              <ColorField label="캔버스" value={settings.canvasColor} onChange={(value) => update('canvasColor', value)} />
+            </div>
           </div>
           <div className="canvas-wrap">
-            <LogoCanvas settings={settings} />
+            <LogoCanvas settings={settings} showGrid={showPreviewGrid} selectedElement={selectedPreviewElement} onSelectElement={navigateToEditor} />
           </div>
           <div className="palette-strip" aria-label="추천 색상 조합">
             <div className="palette-heading"><strong>색상 조합</strong><span>브랜드 영감 · {palettes.length}개</span></div>
