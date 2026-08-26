@@ -39,7 +39,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import Image from 'next/image';
-import { useEffect, useMemo, useState, type ChangeEvent, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
 
 type Layout = 'horizontal' | 'vertical';
 type IconShape = 'rounded' | 'circle' | 'plain';
@@ -164,6 +164,11 @@ const iconOptions: { name: BuiltInIconName; label: string; Icon: LucideIcon }[] 
 ];
 
 const recommendedIconNames: BuiltInIconName[] = ['home', 'sparkles', 'growth', 'graduation', 'search', 'rocket'];
+// The editor uses an 800 × 400 coordinate plane for its 1200 × 600 preview.
+// Both the large preview and saved cards render this same surface, then scale it
+// uniformly so typography, offsets, and spacing never need thumbnail overrides.
+const LOGO_CANVAS_WIDTH = 800;
+const LOGO_CANVAS_HEIGHT = 400;
 
 const palettes = [
   { name: 'Happy blue', icon: '#FFFFFF', background: '#2563EB', first: '#172033', second: '#2563EB' },
@@ -429,10 +434,10 @@ function hexToRgba(hex: string, alpha: number) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-function LogoMark({ settings, compact = false }: { settings: StudioSettings; compact?: boolean }) {
+function LogoMark({ settings }: { settings: StudioSettings }) {
   const Icon = iconOptions.find((option) => option.name === settings.icon)?.Icon ?? Home;
-  const size = compact ? 34 : settings.iconSize;
-  const glyphSize = compact ? 20 : Math.round(settings.iconSize * 0.53);
+  const size = settings.iconSize;
+  const glyphSize = Math.round(settings.iconSize * 0.53);
   return (
     <span
       className={`logo-mark shape-${settings.iconShape}`}
@@ -467,63 +472,99 @@ function CustomIconButton({ icon, active, onSelect }: { icon: CustomIcon; active
   );
 }
 
-function LogoLockup({ settings, compact = false }: { settings: StudioSettings; compact?: boolean }) {
+function LogoLockup({ settings }: { settings: StudioSettings }) {
   const wordStyle = (word: WordStyle) => {
     const resolved = word.inheritGlobal ? settings.globalStyle : word;
     return {
       fontFamily: resolved.font,
-      fontSize: compact ? Math.max(12, resolved.size * 0.31) : resolved.size,
+      fontSize: resolved.size,
       fontWeight: resolved.weight,
-      letterSpacing: compact ? resolved.tracking * 0.31 : resolved.tracking,
+      letterSpacing: resolved.tracking,
       color: resolved.color,
-      transform: compact ? undefined : `translate(${resolved.offsetX}px, ${resolved.offsetY}px)`,
+      transform: `translate(${resolved.offsetX}px, ${resolved.offsetY}px)`,
     };
   };
 
   return (
-    <div className={`logo-lockup layout-${settings.layout}${compact ? ' compact' : ''}`} style={{ gap: compact ? 8 : settings.iconGap }}>
-      <LogoMark settings={settings} compact={compact} />
-      <div className="logo-words" style={{ gap: compact ? 2 : settings.gap }}>
+    <div className={`logo-lockup layout-${settings.layout}`} style={{ gap: settings.iconGap }}>
+      <LogoMark settings={settings} />
+      <div className="logo-words" style={{ gap: settings.gap }}>
         {settings.words.map((word) => <span key={word.id} style={wordStyle(word)}>{word.text}</span>)}
       </div>
     </div>
   );
 }
 
-function SloganBlock({ slogan, compact = false }: { slogan: SloganSettings; compact?: boolean }) {
-  const lineStyle = (line: SloganLineStyle, scale: number) => ({
+function SloganBlock({ slogan }: { slogan: SloganSettings }) {
+  const lineStyle = (line: SloganLineStyle) => ({
     fontFamily: line.font,
-    fontSize: compact ? Math.max(7, line.size * scale) : line.size,
+    fontSize: line.size,
     fontWeight: line.weight,
-    letterSpacing: compact ? line.tracking * scale : line.tracking,
+    letterSpacing: line.tracking,
     color: line.color,
-    transform: compact ? undefined : `translate(${line.offsetX}px, ${line.offsetY}px)`,
+    transform: `translate(${line.offsetX}px, ${line.offsetY}px)`,
   });
 
   return (
     <div
-      className={`slogan-block${compact ? ' compact' : ''}`}
-      style={{ textAlign: slogan.align, gap: compact ? 2 : slogan.lineGap }}
+      className="slogan-block"
+      style={{ textAlign: slogan.align, gap: slogan.lineGap }}
       aria-label="로고 슬로건"
     >
-      {slogan.heading.text.trim() && <strong style={lineStyle(slogan.heading, 0.42)}>{slogan.heading.text}</strong>}
-      {slogan.body.text.trim() && <span style={lineStyle(slogan.body, 0.46)}>{slogan.body.text}</span>}
+      {slogan.heading.text.trim() && <strong style={lineStyle(slogan.heading)}>{slogan.heading.text}</strong>}
+      {slogan.body.text.trim() && <span style={lineStyle(slogan.body)}>{slogan.body.text}</span>}
     </div>
   );
 }
 
-function LogoComposition({ settings, compact = false }: { settings: StudioSettings; compact?: boolean }) {
+function LogoComposition({ settings }: { settings: StudioSettings }) {
   return (
     <div
-      className={`brand-composition${compact ? ' compact' : ''}`}
+      className="brand-composition"
       style={{
-        gap: compact ? 5 : settings.slogan.gap,
-        '--logo-offset-x': `${compact ? 0 : settings.logoOffsetX}px`,
-        '--logo-offset-y': `${compact ? 0 : settings.logoOffsetY}px`,
+        gap: settings.slogan.gap,
+        '--logo-offset-x': `${settings.logoOffsetX}px`,
+        '--logo-offset-y': `${settings.logoOffsetY}px`,
       } as CSSProperties}
     >
-      <LogoLockup settings={settings} compact={compact} />
-      {settings.slogan.visible && <SloganBlock slogan={settings.slogan} compact={compact} />}
+      <LogoLockup settings={settings} />
+      {settings.slogan.visible && <SloganBlock slogan={settings.slogan} />}
+    </div>
+  );
+}
+
+function LogoCanvas({ settings, thumbnail = false }: { settings: StudioSettings; thumbnail?: boolean }) {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const updateScale = () => setScale(Math.min(viewport.clientWidth / LOGO_CANVAS_WIDTH, viewport.clientHeight / LOGO_CANVAS_HEIGHT));
+    updateScale();
+    const observer = new ResizeObserver(updateScale);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={viewportRef} className={`logo-canvas${thumbnail ? ' thumbnail' : ''}`}>
+      <div className="logo-canvas-frame" style={{ width: LOGO_CANVAS_WIDTH * scale, height: LOGO_CANVAS_HEIGHT * scale }}>
+        <div
+          className="logo-canvas-surface"
+          style={{
+            width: LOGO_CANVAS_WIDTH,
+            height: LOGO_CANVAS_HEIGHT,
+            backgroundColor: settings.canvasColor,
+            backgroundImage: `radial-gradient(${hexToRgba(settings.globalStyle.color, 0.11)} 0.8px, transparent 0.8px)`,
+            transform: `scale(${scale})`,
+          }}
+        >
+          <div className="canvas-rulers" aria-hidden="true"><span /><span /></div>
+          <LogoComposition settings={settings} />
+          {!thumbnail && <span className="canvas-size">1200 × 600</span>}
+        </div>
+      </div>
     </div>
   );
 }
@@ -1014,11 +1055,7 @@ export default function HomePage() {
             <div><button type="button" className="toolbar-button" onClick={copySettings}><Copy size={15} /> 설정 복사</button><ColorField label="캔버스" value={settings.canvasColor} onChange={(value) => update('canvasColor', value)} /></div>
           </div>
           <div className="canvas-wrap">
-            <div className="logo-canvas" style={{ backgroundColor: settings.canvasColor, backgroundImage: `radial-gradient(${hexToRgba(settings.globalStyle.color, 0.11)} 0.8px, transparent 0.8px)` }}>
-              <div className="canvas-rulers" aria-hidden="true"><span /><span /></div>
-              <LogoComposition settings={settings} />
-              <span className="canvas-size">1200 × 600</span>
-            </div>
+            <LogoCanvas settings={settings} />
           </div>
           <div className="palette-strip" aria-label="추천 색상 조합">
             <div><strong>색상 조합</strong><span>빠르게 비교해보세요</span></div>
@@ -1053,7 +1090,7 @@ export default function HomePage() {
             <div className="saved-list">
               {saved.map((item) => (
                 <article key={item.id} className={activeId === item.id ? 'active' : ''}>
-                  <button type="button" className="saved-preview" onClick={() => loadCombination(item)}><LogoComposition settings={item.settings} compact /></button>
+                  <button type="button" className="saved-preview" onClick={() => loadCombination(item)}><LogoCanvas settings={item.settings} thumbnail /></button>
                   <div>
                     <button type="button" className="saved-name" onClick={() => loadCombination(item)}><strong>{item.name}</strong><small>{new Intl.DateTimeFormat('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(item.savedAt))}</small></button>
                     <button type="button" className="delete-button" onClick={() => deleteCombination(item.id)} aria-label={`${item.name} 삭제`}><Trash2 size={14} /></button>
