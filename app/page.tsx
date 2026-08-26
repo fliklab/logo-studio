@@ -26,8 +26,7 @@ type Layout = 'horizontal' | 'vertical';
 type IconShape = 'rounded' | 'circle' | 'plain';
 type IconName = 'home' | 'sparkles' | 'money' | 'growth' | 'gem' | 'leaf';
 
-type WordStyle = {
-  text: string;
+type TypographyStyle = {
   font: string;
   size: number;
   weight: number;
@@ -35,6 +34,12 @@ type WordStyle = {
   color: string;
   offsetX: number;
   offsetY: number;
+};
+
+type WordStyle = TypographyStyle & {
+  id: string;
+  text: string;
+  inheritGlobal: boolean;
 };
 
 type StudioSettings = {
@@ -47,8 +52,14 @@ type StudioSettings = {
   iconBackground: string;
   iconSize: number;
   iconGap: number;
-  first: WordStyle;
-  second: WordStyle;
+  globalStyle: TypographyStyle;
+  words: WordStyle[];
+};
+
+type LegacyWordStyle = TypographyStyle & { text: string };
+type LegacyStudioSettings = Omit<StudioSettings, 'globalStyle' | 'words'> & {
+  first: LegacyWordStyle;
+  second: LegacyWordStyle;
 };
 
 type SavedCombination = {
@@ -59,8 +70,10 @@ type SavedCombination = {
 };
 
 const STORAGE_KEYS = {
-  draft: 'logo-studio:draft:v1',
-  combinations: 'logo-studio:combinations:v1',
+  draft: 'logo-studio:draft:v2',
+  combinations: 'logo-studio:combinations:v2',
+  legacyDraft: 'logo-studio:draft:v1',
+  legacyCombinations: 'logo-studio:combinations:v1',
 };
 
 const fontOptions = [
@@ -101,8 +114,7 @@ const defaultSettings: StudioSettings = {
   iconBackground: '#2563EB',
   iconSize: 68,
   iconGap: 20,
-  first: {
-    text: '아임해피',
+  globalStyle: {
     font: 'Paperlogy, sans-serif',
     size: 48,
     weight: 700,
@@ -111,27 +123,119 @@ const defaultSettings: StudioSettings = {
     offsetX: 0,
     offsetY: 0,
   },
-  second: {
-    text: '머니스쿨',
-    font: 'Paperlogy, sans-serif',
-    size: 48,
-    weight: 700,
-    tracking: -2,
-    color: '#2563EB',
-    offsetX: 0,
-    offsetY: 0,
-  },
+  words: [
+    {
+      id: 'word-1',
+      text: '아임해피',
+      inheritGlobal: false,
+      font: 'Paperlogy, sans-serif',
+      size: 48,
+      weight: 700,
+      tracking: -2,
+      color: '#172033',
+      offsetX: 0,
+      offsetY: 0,
+    },
+    {
+      id: 'word-2',
+      text: '머니스쿨',
+      inheritGlobal: false,
+      font: 'Paperlogy, sans-serif',
+      size: 48,
+      weight: 700,
+      tracking: -2,
+      color: '#2563EB',
+      offsetX: 0,
+      offsetY: 0,
+    },
+  ],
 };
 
-function isSettings(value: unknown): value is StudioSettings {
+function isTypographyStyle(value: unknown): value is TypographyStyle {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Partial<TypographyStyle>;
+  return (
+    typeof item.font === 'string' &&
+    typeof item.size === 'number' &&
+    typeof item.weight === 'number' &&
+    typeof item.tracking === 'number' &&
+    typeof item.color === 'string' &&
+    typeof item.offsetX === 'number' &&
+    typeof item.offsetY === 'number'
+  );
+}
+
+function hasBaseSettings(value: unknown): value is Omit<StudioSettings, 'globalStyle' | 'words'> {
   if (!value || typeof value !== 'object') return false;
   const item = value as Partial<StudioSettings>;
   return (
     (item.layout === 'horizontal' || item.layout === 'vertical') &&
-    Boolean(item.first?.text) &&
-    Boolean(item.second?.text) &&
-    iconOptions.some((option) => option.name === item.icon)
+    typeof item.gap === 'number' &&
+    typeof item.canvasColor === 'string' &&
+    iconOptions.some((option) => option.name === item.icon) &&
+    (item.iconShape === 'rounded' || item.iconShape === 'circle' || item.iconShape === 'plain') &&
+    typeof item.iconColor === 'string' &&
+    typeof item.iconBackground === 'string' &&
+    typeof item.iconSize === 'number' &&
+    typeof item.iconGap === 'number'
   );
+}
+
+function isWordStyle(value: unknown): value is WordStyle {
+  if (!isTypographyStyle(value)) return false;
+  const item = value as Partial<WordStyle>;
+  return typeof item.id === 'string' && typeof item.text === 'string' && typeof item.inheritGlobal === 'boolean';
+}
+
+function migrateSettings(value: unknown): StudioSettings | null {
+  if (!hasBaseSettings(value)) return null;
+  const item = value as Partial<StudioSettings & LegacyStudioSettings>;
+
+  if (isTypographyStyle(item.globalStyle) && Array.isArray(item.words) && item.words.length > 0 && item.words.every(isWordStyle)) {
+    return {
+      ...defaultSettings,
+      ...item,
+      globalStyle: { ...defaultSettings.globalStyle, ...item.globalStyle },
+      words: item.words.map((word) => ({ ...word })),
+    } as StudioSettings;
+  }
+
+  if (item.first && item.second && isTypographyStyle(item.first) && isTypographyStyle(item.second) && typeof item.first.text === 'string' && typeof item.second.text === 'string') {
+    return {
+      layout: item.layout!,
+      gap: item.gap!,
+      canvasColor: item.canvasColor!,
+      icon: item.icon!,
+      iconShape: item.iconShape!,
+      iconColor: item.iconColor!,
+      iconBackground: item.iconBackground!,
+      iconSize: item.iconSize!,
+      iconGap: item.iconGap!,
+      globalStyle: {
+        font: item.first.font,
+        size: item.first.size,
+        weight: item.first.weight,
+        tracking: item.first.tracking,
+        color: item.first.color,
+        offsetX: item.first.offsetX,
+        offsetY: item.first.offsetY,
+      },
+      words: [
+        { id: 'legacy-word-1', inheritGlobal: false, ...item.first },
+        { id: 'legacy-word-2', inheritGlobal: false, ...item.second },
+      ],
+    };
+  }
+
+  return null;
+}
+
+function migrateCombination(value: unknown): SavedCombination | null {
+  if (!value || typeof value !== 'object') return null;
+  const item = value as Partial<SavedCombination>;
+  const settings = migrateSettings(item.settings);
+  if (!settings || typeof item.id !== 'string' || typeof item.name !== 'string' || typeof item.savedAt !== 'string') return null;
+  return { id: item.id, name: item.name, savedAt: item.savedAt, settings };
 }
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -179,14 +283,17 @@ function LogoMark({ settings, compact = false }: { settings: StudioSettings; com
 }
 
 function LogoLockup({ settings, compact = false }: { settings: StudioSettings; compact?: boolean }) {
-  const wordStyle = (word: WordStyle) => ({
-    fontFamily: word.font,
-    fontSize: compact ? Math.max(12, word.size * 0.31) : word.size,
-    fontWeight: word.weight,
-    letterSpacing: compact ? word.tracking * 0.31 : word.tracking,
-    color: word.color,
-    transform: compact ? undefined : `translate(${word.offsetX}px, ${word.offsetY}px)`,
-  });
+  const wordStyle = (word: WordStyle) => {
+    const resolved = word.inheritGlobal ? settings.globalStyle : word;
+    return {
+      fontFamily: resolved.font,
+      fontSize: compact ? Math.max(12, resolved.size * 0.31) : resolved.size,
+      fontWeight: resolved.weight,
+      letterSpacing: compact ? resolved.tracking * 0.31 : resolved.tracking,
+      color: resolved.color,
+      transform: compact ? undefined : `translate(${resolved.offsetX}px, ${resolved.offsetY}px)`,
+    };
+  };
 
   return (
     <div
@@ -195,8 +302,7 @@ function LogoLockup({ settings, compact = false }: { settings: StudioSettings; c
     >
       <LogoMark settings={settings} compact={compact} />
       <div className="logo-words" style={{ gap: compact ? 2 : settings.gap }}>
-        <span style={wordStyle(settings.first)}>{settings.first.text}</span>
-        <span style={wordStyle(settings.second)}>{settings.second.text}</span>
+        {settings.words.map((word) => <span key={word.id} style={wordStyle(word)}>{word.text}</span>)}
       </div>
     </div>
   );
@@ -251,13 +357,25 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   );
 }
 
-function WordEditor({ index, word, onChange }: { index: 1 | 2; word: WordStyle; onChange: (word: WordStyle) => void }) {
+function WordEditor({
+  index,
+  word,
+  canRemove,
+  onChange,
+  onRemove,
+}: {
+  index: number;
+  word: WordStyle;
+  canRemove: boolean;
+  onChange: (word: WordStyle) => void;
+  onRemove: () => void;
+}) {
   const set = <K extends keyof WordStyle>(key: K, value: WordStyle[K]) => onChange({ ...word, [key]: value });
   return (
-    <details className="control-section word-editor" open={index === 1}>
+    <details className="control-section word-editor" open={index === 0}>
       <summary>
-        <span className="section-index">0{index}</span>
-        <span><strong>{index === 1 ? '첫 번째 단어' : '두 번째 단어'}</strong><small>{word.text}</small></span>
+        <span className="section-index">{String(index + 1).padStart(2, '0')}</span>
+        <span><strong>{index + 1}번째 단어</strong><small>{word.text}</small></span>
         <ChevronDown size={16} aria-hidden="true" />
       </summary>
       <div className="section-content">
@@ -278,6 +396,7 @@ function WordEditor({ index, word, onChange }: { index: 1 | 2; word: WordStyle; 
           <RangeField label="세로 위치" value={word.offsetY} min={-40} max={40} suffix="px" onChange={(value) => set('offsetY', value)} />
         </div>
         <ColorField label="글자 색상" value={word.color} onChange={(value) => set('color', value)} />
+        <button type="button" className="remove-word-button" disabled={!canRemove} onClick={onRemove}><Trash2 size={14} /> 이 단어 삭제</button>
       </div>
     </details>
   );
@@ -291,11 +410,19 @@ export default function HomePage() {
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
-    const draft = readStorage<unknown>(STORAGE_KEYS.draft, null);
-    const combinations = readStorage<SavedCombination[]>(STORAGE_KEYS.combinations, []);
+    const currentDraft = readStorage<unknown>(STORAGE_KEYS.draft, null);
+    const legacyDraft = readStorage<unknown>(STORAGE_KEYS.legacyDraft, null);
+    const restoredDraft = migrateSettings(currentDraft) ?? migrateSettings(legacyDraft);
+    const currentCombinations = readStorage<unknown>(STORAGE_KEYS.combinations, null);
+    const legacyCombinations = readStorage<unknown>(STORAGE_KEYS.legacyCombinations, []);
+    const rawCombinations = Array.isArray(currentCombinations) ? currentCombinations : legacyCombinations;
+    const restoredCombinations = Array.isArray(rawCombinations)
+      ? rawCombinations.map(migrateCombination).filter((item): item is SavedCombination => item !== null)
+      : [];
     const frame = window.requestAnimationFrame(() => {
-      if (isSettings(draft)) setSettings({ ...defaultSettings, ...draft });
-      if (Array.isArray(combinations)) setSaved(combinations.filter((item) => isSettings(item.settings)));
+      if (restoredDraft) setSettings(restoredDraft);
+      setSaved(restoredCombinations);
+      writeStorage(STORAGE_KEYS.combinations, restoredCombinations);
       setReady(true);
     });
     return () => window.cancelAnimationFrame(frame);
@@ -306,8 +433,11 @@ export default function HomePage() {
   }, [ready, settings]);
 
   const activeIcon = iconOptions.find((option) => option.name === settings.icon)?.label ?? '';
-  const title = useMemo(() => `${settings.first.text} ${settings.second.text}`.trim(), [settings.first.text, settings.second.text]);
-  const updateWord = (key: 'first' | 'second', word: WordStyle) => setSettings((current) => ({ ...current, [key]: word }));
+  const title = useMemo(() => settings.words.map((word) => word.text.trim()).filter(Boolean).join(' '), [settings.words]);
+  const updateWord = (id: string, word: WordStyle) => setSettings((current) => ({
+    ...current,
+    words: current.words.map((item) => item.id === id ? word : item),
+  }));
   const update = <K extends keyof StudioSettings>(key: K, value: StudioSettings[K]) => setSettings((current) => ({ ...current, [key]: value }));
 
   function flash(message: string) {
@@ -370,12 +500,32 @@ export default function HomePage() {
     flash('기본 설정으로 되돌렸습니다.');
   }
 
+  function addWord() {
+    const nextIndex = settings.words.length + 1;
+    const word: WordStyle = {
+      id: window.crypto.randomUUID(),
+      text: `새단어${nextIndex}`,
+      inheritGlobal: false,
+      ...settings.globalStyle,
+    };
+    setSettings((current) => ({ ...current, words: [...current.words, word] }));
+    flash(`${nextIndex}번째 단어를 추가했습니다.`);
+  }
+
+  function removeWord(id: string) {
+    if (settings.words.length <= 1) {
+      flash('로고에는 단어가 하나 이상 필요합니다.');
+      return;
+    }
+    setSettings((current) => ({ ...current, words: current.words.filter((word) => word.id !== id) }));
+  }
+
   return (
     <main className="studio-shell">
       <header className="app-header entrance entrance-1">
         <div className="app-identity">
           <span className="app-symbol"><Layers3 size={18} strokeWidth={2.4} /></span>
-          <div><h1>로고 스튜디오</h1><p>두 단어 로고 · 로컬 작업공간</p></div>
+          <div><h1>로고 스튜디오</h1><p>다단어 로고 · 로컬 작업공간</p></div>
         </div>
         <div className="header-status">
           <span className="autosave"><Check size={14} /> 이 기기에 자동 저장</span>
@@ -387,7 +537,7 @@ export default function HomePage() {
 
       <div className="studio-layout">
         <aside className="controls-panel entrance entrance-2" aria-label="로고 속성 편집">
-          <div className="panel-heading"><span><Type size={15} /> EDITOR</span><h2>로고 구성</h2><p>아이콘과 두 단어의 모양을 각각 조절합니다.</p></div>
+          <div className="panel-heading"><span><Type size={15} /> EDITOR</span><h2>로고 구성</h2><p>아이콘과 여러 단어의 모양을 각각 조절합니다.</p></div>
           <div className="layout-control"><label>단어 배치</label><SegmentedControl value={settings.layout} onChange={(value) => update('layout', value)} /></div>
 
           <details className="control-section" open>
@@ -416,8 +566,20 @@ export default function HomePage() {
             </div>
           </details>
 
-          <WordEditor index={1} word={settings.first} onChange={(word) => updateWord('first', word)} />
-          <WordEditor index={2} word={settings.second} onChange={(word) => updateWord('second', word)} />
+          {settings.words.map((word, index) => (
+            <WordEditor
+              key={word.id}
+              index={index}
+              word={word}
+              canRemove={settings.words.length > 1}
+              onChange={(next) => updateWord(word.id, next)}
+              onRemove={() => removeWord(word.id)}
+            />
+          ))}
+          <div className="add-word-area">
+            <button type="button" className="add-word-button" onClick={addWord}><Plus size={15} /> 단어 추가</button>
+            <span>현재 {settings.words.length}개</span>
+          </div>
         </aside>
 
         <section className="preview-stage entrance entrance-3" aria-label="로고 실시간 미리보기">
@@ -426,7 +588,7 @@ export default function HomePage() {
             <div><button type="button" className="toolbar-button" onClick={copySettings}><Copy size={15} /> 설정 복사</button><ColorField label="캔버스" value={settings.canvasColor} onChange={(value) => update('canvasColor', value)} /></div>
           </div>
           <div className="canvas-wrap">
-            <div className="logo-canvas" style={{ backgroundColor: settings.canvasColor, backgroundImage: `radial-gradient(${hexToRgba(settings.first.color, 0.11)} 0.8px, transparent 0.8px)` }}>
+            <div className="logo-canvas" style={{ backgroundColor: settings.canvasColor, backgroundImage: `radial-gradient(${hexToRgba(settings.globalStyle.color, 0.11)} 0.8px, transparent 0.8px)` }}>
               <div className="canvas-rulers" aria-hidden="true"><span /><span /></div>
               <LogoLockup settings={settings} />
               <span className="canvas-size">1200 × 600</span>
@@ -435,9 +597,19 @@ export default function HomePage() {
           <div className="palette-strip" aria-label="추천 색상 조합">
             <div><strong>색상 조합</strong><span>빠르게 비교해보세요</span></div>
             {palettes.map((palette) => {
-              const isActive = settings.iconBackground === palette.background && settings.first.color === palette.first && settings.second.color === palette.second;
+              const firstWord = settings.words[0];
+              const secondWord = settings.words[1];
+              const firstColor = firstWord ? (firstWord.inheritGlobal ? settings.globalStyle.color : firstWord.color) : settings.globalStyle.color;
+              const secondColor = secondWord ? (secondWord.inheritGlobal ? settings.globalStyle.color : secondWord.color) : palette.second;
+              const isActive = settings.iconBackground === palette.background && firstColor === palette.first && secondColor === palette.second;
               return (
-                <button key={palette.name} type="button" className={isActive ? 'active' : ''} aria-label={`${palette.name} 적용`} aria-pressed={isActive} onClick={() => setSettings((current) => ({ ...current, iconColor: palette.icon, iconBackground: palette.background, first: { ...current.first, color: palette.first }, second: { ...current.second, color: palette.second } }))}>
+                <button key={palette.name} type="button" className={isActive ? 'active' : ''} aria-label={`${palette.name} 적용`} aria-pressed={isActive} onClick={() => setSettings((current) => ({
+                  ...current,
+                  iconColor: palette.icon,
+                  iconBackground: palette.background,
+                  globalStyle: { ...current.globalStyle, color: palette.first },
+                  words: current.words.map((word, index) => word.inheritGlobal ? word : { ...word, color: index === 0 ? palette.first : palette.second }),
+                }))}>
                   <i style={{ background: palette.background }} /><i style={{ background: palette.first }} /><i style={{ background: palette.second }} /><span>{palette.name}</span>
                 </button>
               );
