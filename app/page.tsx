@@ -78,6 +78,7 @@ import {
   Search,
   Shapes,
   ShieldCheck,
+  Shuffle,
   ShoppingBag,
   ShoppingCart,
   Smartphone,
@@ -161,8 +162,21 @@ type SloganSettings = {
   align: TextAlign;
   gap: number;
   lineGap: number;
+  lines: SloganLineStyle[];
+};
+
+type LegacySloganSettings = Omit<SloganSettings, 'lines'> & {
   heading: SloganLineStyle;
   body: SloganLineStyle;
+};
+
+type ColorPalette = {
+  id: string;
+  name: string;
+  icon: string;
+  background: string;
+  first: string;
+  second: string;
 };
 
 type StudioSettings = {
@@ -320,12 +334,28 @@ const recommendedIconNames: BuiltInIconName[] = ['home', 'sparkles', 'growth', '
 const LOGO_CANVAS_WIDTH = 800;
 const LOGO_CANVAS_HEIGHT = 400;
 
-const palettes = [
-  { name: 'Happy blue', icon: '#FFFFFF', background: '#2563EB', first: '#172033', second: '#2563EB' },
-  { name: 'Soft coral', icon: '#FFFFFF', background: '#F26B5E', first: '#2C201E', second: '#F26B5E' },
-  { name: 'Forest', icon: '#F7FFFC', background: '#16856A', first: '#183129', second: '#16856A' },
-  { name: 'Royal', icon: '#FFF9E8', background: '#6D28D9', first: '#24133F', second: '#6D28D9' },
-  { name: 'Mono', icon: '#FFFFFF', background: '#17191D', first: '#17191D', second: '#5E6673' },
+const palettes: ColorPalette[] = [
+  { id: 'happy-blue', name: '해피 블루', icon: '#FFFFFF', background: '#2563EB', first: '#172033', second: '#2563EB' },
+  { id: 'soft-coral', name: '소프트 코랄', icon: '#FFFFFF', background: '#D9473F', first: '#2C201E', second: '#C33B34' },
+  { id: 'forest', name: '포레스트 그린', icon: '#FFFFFF', background: '#16856A', first: '#183129', second: '#11705A' },
+  { id: 'royal', name: '로열 퍼플', icon: '#FFFFFF', background: '#6D28D9', first: '#24133F', second: '#6D28D9' },
+  { id: 'mono', name: '모노 블랙', icon: '#FFFFFF', background: '#17191D', first: '#17191D', second: '#5E6673' },
+  { id: 'coca-cola', name: '코카콜라 레드', icon: '#FFFFFF', background: '#F40000', first: '#1F1F1F', second: '#C90000' },
+  { id: 'olive-young', name: '올리브영 그린', icon: '#FFFFFF', background: '#6B7E13', first: '#26320A', second: '#657A0B' },
+  { id: 'kakao', name: '카카오 옐로', icon: '#191919', background: '#FEE500', first: '#191919', second: '#6B5600' },
+  { id: 'daangn', name: '당근 오렌지', icon: '#FFFFFF', background: '#E85700', first: '#242424', second: '#C84B00' },
+  { id: 'baemin', name: '배민 민트', icon: '#073C3A', background: '#2AC1BC', first: '#1C3433', second: '#087B77' },
+  { id: 'wanted', name: '원티드 블랙', icon: '#FFFFFF', background: '#171717', first: '#171717', second: '#4E5968' },
+  { id: 'samsung', name: '삼성 블루', icon: '#FFFFFF', background: '#1428A0', first: '#171C36', second: '#1428A0' },
+  { id: 'innisfree', name: '이니스프리 그린', icon: '#FFFFFF', background: '#006C3F', first: '#143126', second: '#006C3F' },
+  { id: 'nike', name: '나이키 블랙', icon: '#FFFFFF', background: '#111111', first: '#111111', second: '#555555' },
+  { id: 'kurly', name: '컬리 퍼플', icon: '#FFFFFF', background: '#5F0080', first: '#26102E', second: '#5F0080' },
+  { id: 'youtube', name: '유튜브 레드', icon: '#FFFFFF', background: '#FF0000', first: '#212121', second: '#C90000' },
+  { id: 'google', name: '구글 멀티', icon: '#FFFFFF', background: '#4285F4', first: '#202124', second: '#C5221F' },
+  { id: 'naver', name: '네이버 그린', icon: '#FFFFFF', background: '#03A94F', first: '#17291F', second: '#008F3E' },
+  { id: 'instagram', name: '인스타 마젠타', icon: '#FFFFFF', background: '#C13584', first: '#2D1738', second: '#9A2367' },
+  { id: 'starbucks', name: '스타벅스 그린', icon: '#FFFFFF', background: '#00754A', first: '#183229', second: '#00754A' },
+  { id: 'toss', name: '토스 블루', icon: '#FFFFFF', background: '#0064FF', first: '#191F28', second: '#0050CC' },
 ];
 
 const defaultSettings: StudioSettings = {
@@ -383,7 +413,7 @@ const defaultSettings: StudioSettings = {
     align: 'center',
     gap: 24,
     lineGap: 7,
-    heading: {
+    lines: [{
       text: 'Bukket Changers',
       font: 'Pretendard, sans-serif',
       size: 20,
@@ -392,17 +422,7 @@ const defaultSettings: StudioSettings = {
       color: '#172033',
       offsetX: 0,
       offsetY: 0,
-    },
-    body: {
-      text: 'AI, AI Search 및 AX 교육의 판도를 바꿉니다.',
-      font: 'Pretendard, sans-serif',
-      size: 15,
-      weight: 400,
-      tracking: -0.1,
-      color: '#667085',
-      offsetX: 0,
-      offsetY: 0,
-    },
+    }],
   },
 };
 
@@ -470,23 +490,30 @@ function isSloganLineStyle(value: unknown): value is SloganLineStyle {
 
 function migrateSlogan(value: unknown): SloganSettings {
   if (!value || typeof value !== 'object') return structuredClone(defaultSettings.slogan);
-  const item = value as Partial<SloganSettings>;
-  if (
-    typeof item.visible !== 'boolean' ||
-    (item.align !== 'left' && item.align !== 'center' && item.align !== 'right') ||
-    typeof item.gap !== 'number' ||
-    typeof item.lineGap !== 'number' ||
-    !isSloganLineStyle(item.heading) ||
-    !isSloganLineStyle(item.body)
-  ) return structuredClone(defaultSettings.slogan);
+  const item = value as Partial<SloganSettings & LegacySloganSettings>;
+  const hasLayout = (
+    typeof item.visible === 'boolean' &&
+    (item.align === 'left' || item.align === 'center' || item.align === 'right') &&
+    typeof item.gap === 'number' &&
+    typeof item.lineGap === 'number'
+  );
+  if (!hasLayout) return structuredClone(defaultSettings.slogan);
+
+  const currentLines = Array.isArray(item.lines)
+    ? item.lines.filter(isSloganLineStyle).map((line) => ({ ...line }))
+    : [];
+  const legacyLines = [item.heading, item.body]
+    .filter((line): line is SloganLineStyle => isSloganLineStyle(line))
+    .filter((line) => line.text.trim().length > 0)
+    .map((line) => ({ ...line }));
+  const lines = currentLines.length > 0 ? currentLines : legacyLines;
 
   return {
-    visible: item.visible,
-    align: item.align,
-    gap: item.gap,
-    lineGap: item.lineGap,
-    heading: { ...item.heading },
-    body: { ...item.body },
+    visible: item.visible!,
+    align: item.align!,
+    gap: item.gap!,
+    lineGap: item.lineGap!,
+    lines: lines.length > 0 ? lines : structuredClone(defaultSettings.slogan.lines),
   };
 }
 
@@ -609,6 +636,76 @@ function hexToRgba(hex: string, alpha: number) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+function hslToHex(hue: number, saturation: number, lightness: number) {
+  const s = saturation / 100;
+  const l = lightness / 100;
+  const chroma = (1 - Math.abs(2 * l - 1)) * s;
+  const section = ((hue % 360) + 360) % 360 / 60;
+  const x = chroma * (1 - Math.abs((section % 2) - 1));
+  const [r1, g1, b1] = section < 1 ? [chroma, x, 0]
+    : section < 2 ? [x, chroma, 0]
+      : section < 3 ? [0, chroma, x]
+        : section < 4 ? [0, x, chroma]
+          : section < 5 ? [x, 0, chroma]
+            : [chroma, 0, x];
+  const match = l - chroma / 2;
+  const toHex = (value: number) => Math.round((value + match) * 255).toString(16).padStart(2, '0');
+  return `#${toHex(r1)}${toHex(g1)}${toHex(b1)}`.toUpperCase();
+}
+
+function colorLuminance(hex: string) {
+  const normalized = hex.replace('#', '');
+  const channels = [0, 2, 4].map((start) => Number.parseInt(normalized.slice(start, start + 2), 16) / 255);
+  const [r, g, b] = channels.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(first: string, second: string) {
+  const lighter = Math.max(colorLuminance(first), colorLuminance(second));
+  const darker = Math.min(colorLuminance(first), colorLuminance(second));
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function mostReadableColor(background: string) {
+  return contrastRatio(background, '#FFFFFF') >= contrastRatio(background, '#111827') ? '#FFFFFF' : '#111827';
+}
+
+function randomReadableTextColor(canvasColor: string, hue: number, saturation: number) {
+  const canvasIsDark = colorLuminance(canvasColor) < 0.34;
+  const lightnessCandidates = canvasIsDark ? [88, 82, 76, 92, 70] : [18, 24, 30, 14, 36];
+  const candidate = lightnessCandidates
+    .map((lightness) => hslToHex(hue, saturation, lightness))
+    .find((color) => contrastRatio(color, canvasColor) >= 4.5);
+  return candidate ?? (canvasIsDark ? '#FFFFFF' : '#111827');
+}
+
+function createRandomPalette(canvasColor: string): ColorPalette {
+  const hue = Math.floor(Math.random() * 360);
+  const accentHue = (hue + 28 + Math.floor(Math.random() * 76)) % 360;
+  let background = hslToHex(hue, 68, 38);
+  let icon = mostReadableColor(background);
+  for (let attempt = 0; attempt < 16; attempt += 1) {
+    const lightness = Math.random() > 0.5
+      ? 28 + Math.floor(Math.random() * 14)
+      : 62 + Math.floor(Math.random() * 13);
+    const candidate = hslToHex(hue, 62 + Math.floor(Math.random() * 24), lightness);
+    const candidateIcon = mostReadableColor(candidate);
+    if (contrastRatio(candidate, candidateIcon) >= 4.5) {
+      background = candidate;
+      icon = candidateIcon;
+      break;
+    }
+  }
+  return {
+    id: `random-${Date.now()}`,
+    name: '랜덤 조합',
+    icon,
+    background,
+    first: randomReadableTextColor(canvasColor, hue, 34 + Math.floor(Math.random() * 28)),
+    second: randomReadableTextColor(canvasColor, accentHue, 58 + Math.floor(Math.random() * 28)),
+  };
+}
+
 function LogoMark({ settings }: { settings: StudioSettings }) {
   const Icon = iconOptions.find((option) => option.name === settings.icon)?.Icon ?? Home;
   const size = settings.iconSize;
@@ -635,14 +732,13 @@ function LogoMark({ settings }: { settings: StudioSettings }) {
 
 function BuiltInIconButton({ option, active, onSelect }: { option: (typeof iconOptions)[number]; active: boolean; onSelect: () => void }) {
   const { label, Icon } = option;
-  return <button type="button" className={active ? 'active' : ''} onClick={onSelect} aria-pressed={active} title={label}><Icon size={21} /><span>{label}</span></button>;
+  return <button type="button" className={active ? 'active' : ''} onClick={onSelect} aria-label={label} aria-pressed={active} title={label}><Icon size={22} /></button>;
 }
 
 function CustomIconButton({ icon, active, onSelect }: { icon: CustomIcon; active: boolean; onSelect: () => void }) {
   return (
     <button type="button" className={`custom-icon-choice${active ? ' active' : ''}`} onClick={onSelect} aria-pressed={active} title={icon.fileName}>
       <Image src={icon.dataUrl} alt="" width={22} height={22} unoptimized />
-      <span>업로드</span>
     </button>
   );
 }
@@ -698,8 +794,9 @@ function SloganBlock({ slogan }: { slogan: SloganSettings }) {
       style={{ textAlign: slogan.align, gap: slogan.lineGap }}
       aria-label="로고 슬로건"
     >
-      {slogan.heading.text.trim() && <strong style={lineStyle(slogan.heading)}>{slogan.heading.text}</strong>}
-      {slogan.body.text.trim() && <span style={lineStyle(slogan.body)}>{slogan.body.text}</span>}
+      {slogan.lines.map((line, index) => line.text.trim() && (
+        <span key={index} className={index === 0 ? 'primary' : ''} style={lineStyle(line)}>{line.text}</span>
+      ))}
     </div>
   );
 }
@@ -900,17 +997,19 @@ function GlobalStyleEditor({ style, onChange }: { style: TypographyStyle; onChan
 
 function SloganEditor({ slogan, onChange }: { slogan: SloganSettings; onChange: (slogan: SloganSettings) => void }) {
   const set = <K extends keyof SloganSettings>(key: K, value: SloganSettings[K]) => onChange({ ...slogan, [key]: value });
+  const updateLine = (index: number, line: SloganLineStyle) => set('lines', slogan.lines.map((current, lineIndex) => lineIndex === index ? line : current));
+  const removeLine = (index: number) => set('lines', slogan.lines.filter((_, lineIndex) => lineIndex !== index));
   return (
     <details className="control-section slogan-editor" open>
       <summary>
         <span className="section-index slogan">SUB</span>
-        <span><strong>슬로건</strong><small>로고 아래 제목과 설명</small></span>
+        <span><strong>슬로건</strong><small>{slogan.visible ? `${slogan.lines.length}개 문구` : '숨김'}</small></span>
         <ChevronDown size={16} aria-hidden="true" />
       </summary>
       <div className="section-content">
         <label className="inherit-toggle slogan-toggle">
           <input type="checkbox" checked={slogan.visible} onChange={(event) => set('visible', event.target.checked)} />
-          <span><strong>슬로건 표시</strong><small>로고 아래에 슬로건 제목과 설명을 표시합니다.</small></span>
+          <span><strong>슬로건 표시</strong><small>로고 아래에 등록한 문구를 표시합니다.</small></span>
         </label>
 
         <div className={`slogan-fields${slogan.visible ? '' : ' disabled'}`}>
@@ -927,17 +1026,18 @@ function SloganEditor({ slogan, onChange }: { slogan: SloganSettings; onChange: 
             <RangeField label="줄 간격" value={slogan.lineGap} min={0} max={24} suffix="px" disabled={!slogan.visible} onChange={(value) => set('lineGap', value)} />
           </div>
 
-          <div className="slogan-line-editor">
-            <div className="slogan-line-heading"><strong>슬로건 제목</strong><span>짧은 영문·브랜드 문구</span></div>
-            <label className="text-field"><span>텍스트</span><input value={slogan.heading.text} maxLength={40} disabled={!slogan.visible} onChange={(event) => set('heading', { ...slogan.heading, text: event.target.value })} /></label>
-            <TypographyFields value={slogan.heading} sizeMin={12} sizeMax={36} trackingStep={0.1} disabled={!slogan.visible} onChange={(heading) => set('heading', { ...slogan.heading, ...heading })} />
-          </div>
-
-          <div className="slogan-line-editor">
-            <div className="slogan-line-heading"><strong>설명 본문</strong><span>본문에 자주 쓰는 글씨체 권장</span></div>
-            <label className="text-field textarea-field"><span>텍스트</span><textarea value={slogan.body.text} rows={2} maxLength={100} disabled={!slogan.visible} onChange={(event) => set('body', { ...slogan.body, text: event.target.value })} /></label>
-            <TypographyFields value={slogan.body} sizeMin={10} sizeMax={28} trackingStep={0.1} disabled={!slogan.visible} onChange={(body) => set('body', { ...slogan.body, ...body })} />
-          </div>
+          {slogan.lines.map((line, index) => (
+            <div className="slogan-line-editor" key={index}>
+              <div className="slogan-line-heading">
+                <div><strong>슬로건 {index + 1}</strong><span>{index === 0 ? '기본 문구' : '추가 문구'}</span></div>
+                {slogan.lines.length > 1 && (
+                  <button type="button" disabled={!slogan.visible} onClick={() => removeLine(index)}><Trash2 size={13} /> 삭제</button>
+                )}
+              </div>
+              <label className="text-field textarea-field"><span>텍스트</span><textarea value={line.text} rows={2} maxLength={100} disabled={!slogan.visible} onChange={(event) => updateLine(index, { ...line, text: event.target.value })} /></label>
+              <TypographyFields value={line} sizeMin={10} sizeMax={36} trackingStep={0.1} disabled={!slogan.visible} onChange={(next) => updateLine(index, { ...line, ...next })} />
+            </div>
+          ))}
         </div>
       </div>
     </details>
@@ -969,7 +1069,7 @@ function WordEditor({
     <details className="control-section word-editor" open={index === 0}>
       <summary>
         <span className="section-index">{String(index + 1).padStart(2, '0')}</span>
-        <span><strong>{index + 1}번째 단어</strong><small>{word.text}</small></span>
+        <span><strong>로고 · {index + 1}번째 단어</strong><small>{word.text}</small></span>
         <ChevronDown size={16} aria-hidden="true" />
       </summary>
       <div className="section-content">
@@ -1005,6 +1105,7 @@ export default function HomePage() {
   const [notice, setNotice] = useState('');
   const [recentIcons, setRecentIcons] = useState<BuiltInIconName[]>(recommendedIconNames.slice(0, 3));
   const [showAllIcons, setShowAllIcons] = useState(false);
+  const [randomPalette, setRandomPalette] = useState<ColorPalette | null>(null);
 
   useEffect(() => {
     const currentDraft = readStorage<unknown>(STORAGE_KEYS.draft, null);
@@ -1034,7 +1135,6 @@ export default function HomePage() {
     if (ready) writeStorage(STORAGE_KEYS.draft, settings);
   }, [ready, settings]);
 
-  const activeIcon = settings.icon === 'custom' ? settings.customIcon?.fileName ?? '직접 업로드' : iconOptions.find((option) => option.name === settings.icon)?.label ?? '';
   const quickIconNames = useMemo(() => {
     const current = settings.icon === 'custom' ? [] : [settings.icon];
     return Array.from(new Set([...current, ...recentIcons, ...recommendedIconNames])).slice(0, 6);
@@ -1159,12 +1259,50 @@ export default function HomePage() {
     flash(`${nextIndex}번째 단어를 추가했습니다.`);
   }
 
+  function addSlogan() {
+    setSettings((current) => {
+      const nextIndex = current.slogan.lines.length + 1;
+      const previous = current.slogan.lines.at(-1) ?? defaultSettings.slogan.lines[0];
+      const line: SloganLineStyle = {
+        ...previous,
+        text: `새 슬로건 ${nextIndex}`,
+        size: nextIndex === 1 ? 20 : Math.min(previous.size, 15),
+        weight: nextIndex === 1 ? 700 : 400,
+        color: nextIndex === 1 ? '#172033' : '#667085',
+        offsetX: 0,
+        offsetY: 0,
+      };
+      return {
+        ...current,
+        slogan: { ...current.slogan, visible: true, lines: [...current.slogan.lines, line] },
+      };
+    });
+    flash('슬로건을 추가했습니다.');
+  }
+
   function removeWord(id: string) {
     if (settings.words.length <= 1) {
       flash('로고에는 단어가 하나 이상 필요합니다.');
       return;
     }
     setSettings((current) => ({ ...current, words: current.words.filter((word) => word.id !== id) }));
+  }
+
+  function applyPalette(palette: ColorPalette) {
+    setSettings((current) => ({
+      ...current,
+      iconColor: palette.icon,
+      iconBackground: palette.background,
+      globalStyle: { ...current.globalStyle, color: palette.first },
+      words: current.words.map((word, index) => word.inheritColor ? word : { ...word, color: index === 0 ? palette.first : palette.second }),
+    }));
+  }
+
+  function applyRandomPalette() {
+    const palette = createRandomPalette(settings.canvasColor);
+    setRandomPalette(palette);
+    applyPalette(palette);
+    flash('가독성을 확인한 랜덤 조합을 적용했습니다.');
   }
 
   return (
@@ -1207,7 +1345,7 @@ export default function HomePage() {
           <details className="control-section" open>
             <summary>
               <span className="section-index">00</span>
-              <span><strong>아이콘</strong><small>{activeIcon} · {settings.iconShape === 'rounded' ? '둥근 사각형' : settings.iconShape === 'circle' ? '원형' : '배경 없음'}</small></span>
+              <span><strong>아이콘</strong><small>{iconOptions.length}개 · {settings.iconShape === 'rounded' ? '둥근 사각형' : settings.iconShape === 'circle' ? '원형' : '배경 없음'}</small></span>
               <ChevronDown size={16} aria-hidden="true" />
             </summary>
             <div className="section-content">
@@ -1252,7 +1390,6 @@ export default function HomePage() {
           </details>
 
           <GlobalStyleEditor style={settings.globalStyle} onChange={(style) => update('globalStyle', style)} />
-          <SloganEditor slogan={settings.slogan} onChange={(slogan) => update('slogan', slogan)} />
 
           {settings.words.map((word, index) => (
             <WordEditor
@@ -1267,9 +1404,12 @@ export default function HomePage() {
               onRemove={() => removeWord(word.id)}
             />
           ))}
-          <div className="add-word-area">
+          <SloganEditor slogan={settings.slogan} onChange={(slogan) => update('slogan', slogan)} />
+
+          <div className="add-element-area">
             <button type="button" className="add-word-button" onClick={addWord}><Plus size={15} /> 단어 추가</button>
-            <span>현재 {settings.words.length}개</span>
+            <button type="button" className="add-slogan-button" onClick={addSlogan}><Plus size={15} /> 슬로건 추가</button>
+            <span>단어 {settings.words.length}개 · 슬로건 {settings.slogan.lines.length}개</span>
           </div>
         </aside>
 
@@ -1282,25 +1422,26 @@ export default function HomePage() {
             <LogoCanvas settings={settings} />
           </div>
           <div className="palette-strip" aria-label="추천 색상 조합">
-            <div><strong>색상 조합</strong><span>빠르게 비교해보세요</span></div>
-            {palettes.map((palette) => {
-              const firstWord = settings.words[0];
-              const secondWord = settings.words[1];
-              const firstColor = firstWord ? (firstWord.inheritColor ? settings.globalStyle.color : firstWord.color) : settings.globalStyle.color;
-              const secondColor = secondWord ? (secondWord.inheritColor ? settings.globalStyle.color : secondWord.color) : palette.second;
-              const isActive = settings.iconBackground === palette.background && firstColor === palette.first && secondColor === palette.second;
-              return (
-                <button key={palette.name} type="button" className={isActive ? 'active' : ''} aria-label={`${palette.name} 적용`} aria-pressed={isActive} onClick={() => setSettings((current) => ({
-                  ...current,
-                  iconColor: palette.icon,
-                  iconBackground: palette.background,
-                  globalStyle: { ...current.globalStyle, color: palette.first },
-                  words: current.words.map((word, index) => word.inheritColor ? word : { ...word, color: index === 0 ? palette.first : palette.second }),
-                }))}>
-                  <i style={{ background: palette.background }} /><i style={{ background: palette.first }} /><i style={{ background: palette.second }} /><span>{palette.name}</span>
-                </button>
-              );
-            })}
+            <div className="palette-heading"><strong>색상 조합</strong><span>브랜드 영감 · {palettes.length}개</span></div>
+            <div className="palette-options">
+              <button type="button" className="random-palette" aria-label="가독성을 고려한 랜덤 색상 조합 적용" onClick={applyRandomPalette}>
+                <Shuffle size={15} />
+                {randomPalette && <span className="random-swatches" aria-hidden="true"><i style={{ background: randomPalette.background }} /><i style={{ background: randomPalette.first }} /><i style={{ background: randomPalette.second }} /></span>}
+                <span>랜덤 조합</span>
+              </button>
+              {palettes.map((palette) => {
+                const firstWord = settings.words[0];
+                const secondWord = settings.words[1];
+                const firstColor = firstWord ? (firstWord.inheritColor ? settings.globalStyle.color : firstWord.color) : settings.globalStyle.color;
+                const secondColor = secondWord ? (secondWord.inheritColor ? settings.globalStyle.color : secondWord.color) : palette.second;
+                const isActive = settings.iconBackground === palette.background && firstColor === palette.first && secondColor === palette.second;
+                return (
+                  <button key={palette.id} type="button" className={isActive ? 'active' : ''} aria-label={`${palette.name} 적용`} aria-pressed={isActive} onClick={() => applyPalette(palette)}>
+                    <i style={{ background: palette.background }} /><i style={{ background: palette.first }} /><i style={{ background: palette.second }} /><span>{palette.name}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
           <div className="next-step-note"><Monitor size={17} /><span><strong>다음 단계</strong> 헤더, 파비콘, 검색결과, 앱 아이콘 미리보기를 이 작업공간에 추가합니다.</span></div>
         </section>
