@@ -1,31 +1,56 @@
 'use client';
 
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   BadgeDollarSign,
+  BookOpen,
+  Bot,
+  BrainCircuit,
+  BriefcaseBusiness,
   Check,
   ChevronDown,
   CircleDollarSign,
   Copy,
+  Crosshair,
   Gem,
+  Globe2,
+  GraduationCap,
+  HeartHandshake,
   Home,
   Layers3,
   Leaf,
+  Lightbulb,
   Monitor,
   Plus,
+  Rocket,
   RotateCcw,
   Save,
+  Search,
   Sparkles,
+  Target,
   Trash2,
   TrendingUp,
   Type,
+  Upload,
+  Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import Image from 'next/image';
+import { useEffect, useMemo, useState, type ChangeEvent, type CSSProperties } from 'react';
 
 type Layout = 'horizontal' | 'vertical';
 type IconShape = 'rounded' | 'circle' | 'plain';
-type IconName = 'home' | 'sparkles' | 'money' | 'growth' | 'gem' | 'leaf';
+type BuiltInIconName = 'home' | 'sparkles' | 'money' | 'growth' | 'gem' | 'leaf' | 'graduation' | 'book' | 'search' | 'bot' | 'brain' | 'rocket' | 'lightbulb' | 'target' | 'briefcase' | 'globe' | 'zap' | 'handshake';
+type IconName = BuiltInIconName | 'custom';
 type TextAlign = 'left' | 'center' | 'right';
+
+type CustomIcon = {
+  dataUrl: string;
+  fileName: string;
+};
 
 type TypographyStyle = {
   font: string;
@@ -68,13 +93,14 @@ type StudioSettings = {
   iconBackground: string;
   iconSize: number;
   iconGap: number;
+  customIcon: CustomIcon | null;
   globalStyle: TypographyStyle;
   words: WordStyle[];
   slogan: SloganSettings;
 };
 
 type LegacyWordStyle = TypographyStyle & { text: string };
-type LegacyStudioSettings = Omit<StudioSettings, 'globalStyle' | 'words' | 'slogan' | 'logoOffsetX' | 'logoOffsetY'> & {
+type LegacyStudioSettings = Omit<StudioSettings, 'globalStyle' | 'words' | 'slogan' | 'customIcon' | 'logoOffsetX' | 'logoOffsetY'> & {
   first: LegacyWordStyle;
   second: LegacyWordStyle;
 };
@@ -91,6 +117,7 @@ const STORAGE_KEYS = {
   combinations: 'logo-studio:combinations:v2',
   legacyDraft: 'logo-studio:draft:v1',
   legacyCombinations: 'logo-studio:combinations:v1',
+  recentIcons: 'logo-studio:recent-icons:v1',
 };
 
 const fontOptions = [
@@ -102,16 +129,41 @@ const fontOptions = [
   { label: '주아', family: 'Jua, sans-serif', source: 'Google' },
   { label: '고운돋움', family: 'Gowun Dodum, sans-serif', source: 'Google' },
   { label: '송명', family: 'Song Myung, serif', source: 'Google' },
+  { label: 'Noto Sans KR', family: 'Noto Sans KR, sans-serif', source: 'Google' },
+  { label: 'Noto Serif KR', family: 'Noto Serif KR, serif', source: 'Google' },
+  { label: '나눔고딕', family: 'Nanum Gothic, sans-serif', source: 'Google' },
+  { label: '나눔명조', family: 'Nanum Myeongjo, serif', source: 'Google' },
+  { label: '도현', family: 'Do Hyeon, sans-serif', source: 'Google' },
+  { label: '감자꽃', family: 'Gamja Flower, cursive', source: 'Google' },
+  { label: '함렛', family: 'Hahmlet, serif', source: 'Google' },
+  { label: 'IBM Plex Sans KR', family: 'IBM Plex Sans KR, sans-serif', source: 'Google' },
+  { label: 'Poor Story', family: 'Poor Story, cursive', source: 'Google' },
+  { label: 'Stylish', family: 'Stylish, sans-serif', source: 'Google' },
+  { label: 'Sunflower', family: 'Sunflower, sans-serif', source: 'Google' },
 ];
 
-const iconOptions: { name: IconName; label: string; Icon: LucideIcon }[] = [
+const iconOptions: { name: BuiltInIconName; label: string; Icon: LucideIcon }[] = [
   { name: 'home', label: '홈', Icon: Home },
   { name: 'sparkles', label: '반짝임', Icon: Sparkles },
   { name: 'money', label: '머니', Icon: CircleDollarSign },
   { name: 'growth', label: '성장', Icon: TrendingUp },
   { name: 'gem', label: '프리미엄', Icon: Gem },
   { name: 'leaf', label: '라이프', Icon: Leaf },
+  { name: 'graduation', label: '교육', Icon: GraduationCap },
+  { name: 'book', label: '책', Icon: BookOpen },
+  { name: 'search', label: '검색', Icon: Search },
+  { name: 'bot', label: 'AI 봇', Icon: Bot },
+  { name: 'brain', label: 'AI 두뇌', Icon: BrainCircuit },
+  { name: 'rocket', label: '로켓', Icon: Rocket },
+  { name: 'lightbulb', label: '아이디어', Icon: Lightbulb },
+  { name: 'target', label: '목표', Icon: Target },
+  { name: 'briefcase', label: '비즈니스', Icon: BriefcaseBusiness },
+  { name: 'globe', label: '글로벌', Icon: Globe2 },
+  { name: 'zap', label: '에너지', Icon: Zap },
+  { name: 'handshake', label: '협력', Icon: HeartHandshake },
 ];
+
+const recommendedIconNames: BuiltInIconName[] = ['home', 'sparkles', 'growth', 'graduation', 'search', 'rocket'];
 
 const palettes = [
   { name: 'Happy blue', icon: '#FFFFFF', background: '#2563EB', first: '#172033', second: '#2563EB' },
@@ -133,6 +185,7 @@ const defaultSettings: StudioSettings = {
   iconBackground: '#2563EB',
   iconSize: 68,
   iconGap: 20,
+  customIcon: null,
   globalStyle: {
     font: 'Paperlogy, sans-serif',
     size: 48,
@@ -210,6 +263,12 @@ function isTypographyStyle(value: unknown): value is TypographyStyle {
   );
 }
 
+function isCustomIcon(value: unknown): value is CustomIcon {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Partial<CustomIcon>;
+  return typeof item.dataUrl === 'string' && /^data:image\/(png|jpeg|webp);/i.test(item.dataUrl) && typeof item.fileName === 'string';
+}
+
 function hasBaseSettings(value: unknown): value is Omit<StudioSettings, 'globalStyle' | 'words'> {
   if (!value || typeof value !== 'object') return false;
   const item = value as Partial<StudioSettings>;
@@ -217,7 +276,7 @@ function hasBaseSettings(value: unknown): value is Omit<StudioSettings, 'globalS
     (item.layout === 'horizontal' || item.layout === 'vertical') &&
     typeof item.gap === 'number' &&
     typeof item.canvasColor === 'string' &&
-    iconOptions.some((option) => option.name === item.icon) &&
+    (iconOptions.some((option) => option.name === item.icon) || (item.icon === 'custom' && isCustomIcon(item.customIcon))) &&
     (item.iconShape === 'rounded' || item.iconShape === 'circle' || item.iconShape === 'plain') &&
     typeof item.iconColor === 'string' &&
     typeof item.iconBackground === 'string' &&
@@ -269,6 +328,7 @@ function migrateSettings(value: unknown): StudioSettings | null {
       globalStyle: { ...defaultSettings.globalStyle, ...item.globalStyle },
       words: item.words.map((word) => ({ ...word })),
       slogan: migrateSlogan(item.slogan),
+      customIcon: isCustomIcon(item.customIcon) ? { ...item.customIcon } : null,
     } as StudioSettings;
   }
 
@@ -285,6 +345,7 @@ function migrateSettings(value: unknown): StudioSettings | null {
       iconBackground: item.iconBackground!,
       iconSize: item.iconSize!,
       iconGap: item.iconGap!,
+      customIcon: null,
       globalStyle: {
         font: item.first.font,
         size: item.first.size,
@@ -330,6 +391,36 @@ function writeStorage(key: string, value: unknown) {
   }
 }
 
+function readFileAsDataUrl(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('invalid file result'));
+    reader.onerror = () => reject(reader.error ?? new Error('file read failed'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function prepareCustomIcon(file: File) {
+  const source = await readFileAsDataUrl(file);
+  const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const element = new window.Image();
+    element.onload = () => resolve(element);
+    element.onerror = () => reject(new Error('image decode failed'));
+    element.src = source;
+  });
+  const maxDimension = 256;
+  const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('canvas unavailable');
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const optimized = canvas.toDataURL('image/webp', 0.9);
+  if (!optimized.startsWith('data:image/webp;')) throw new Error('image conversion failed');
+  return optimized;
+}
+
 function hexToRgba(hex: string, alpha: number) {
   const value = hex.replace('#', '');
   const r = Number.parseInt(value.slice(0, 2), 16);
@@ -341,6 +432,7 @@ function hexToRgba(hex: string, alpha: number) {
 function LogoMark({ settings, compact = false }: { settings: StudioSettings; compact?: boolean }) {
   const Icon = iconOptions.find((option) => option.name === settings.icon)?.Icon ?? Home;
   const size = compact ? 34 : settings.iconSize;
+  const glyphSize = compact ? 20 : Math.round(settings.iconSize * 0.53);
   return (
     <span
       className={`logo-mark shape-${settings.iconShape}`}
@@ -352,8 +444,26 @@ function LogoMark({ settings, compact = false }: { settings: StudioSettings; com
       }}
       aria-hidden="true"
     >
-      <Icon size={compact ? 20 : Math.round(settings.iconSize * 0.53)} strokeWidth={2.35} />
+      {settings.icon === 'custom' && settings.customIcon ? (
+        <Image className="custom-logo-image" src={settings.customIcon.dataUrl} alt="" width={glyphSize} height={glyphSize} unoptimized />
+      ) : (
+        <Icon size={glyphSize} strokeWidth={2.35} />
+      )}
     </span>
+  );
+}
+
+function BuiltInIconButton({ option, active, onSelect }: { option: (typeof iconOptions)[number]; active: boolean; onSelect: () => void }) {
+  const { label, Icon } = option;
+  return <button type="button" className={active ? 'active' : ''} onClick={onSelect} aria-pressed={active} title={label}><Icon size={21} /><span>{label}</span></button>;
+}
+
+function CustomIconButton({ icon, active, onSelect }: { icon: CustomIcon; active: boolean; onSelect: () => void }) {
+  return (
+    <button type="button" className={`custom-icon-choice${active ? ' active' : ''}`} onClick={onSelect} aria-pressed={active} title={icon.fileName}>
+      <Image src={icon.dataUrl} alt="" width={22} height={22} unoptimized />
+      <span>업로드</span>
+    </button>
   );
 }
 
@@ -423,6 +533,33 @@ function SegmentedControl({ value, onChange }: { value: Layout; onChange: (value
     <div className="segmented" role="group" aria-label="텍스트 배치">
       <button type="button" className={value === 'horizontal' ? 'active' : ''} onClick={() => onChange('horizontal')}>가로 배치</button>
       <button type="button" className={value === 'vertical' ? 'active' : ''} onClick={() => onChange('vertical')}>세로 배치</button>
+    </div>
+  );
+}
+
+function PositionControl({ x, y, onChange }: { x: number; y: number; onChange: (position: { x: number; y: number }) => void }) {
+  const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+  const setX = (value: number) => onChange({ x: clamp(value, -120, 120), y });
+  const setY = (value: number) => onChange({ x, y: clamp(value, -80, 80) });
+  return (
+    <div className="position-control">
+      <div className="position-heading">
+        <div><strong>로고 위치</strong><span>1px 이동 또는 정확한 값 입력</span></div>
+        <button type="button" onClick={() => onChange({ x: 0, y: 0 })}><Crosshair size={13} /> 중앙 맞춤</button>
+      </div>
+      <div className="position-body">
+        <div className="nudge-pad" role="group" aria-label="로고 위치 미세 조정">
+          <button type="button" className="up" aria-label="로고를 위로 1픽셀 이동" onClick={() => setY(y - 1)}><ArrowUp size={14} /></button>
+          <button type="button" className="left" aria-label="로고를 왼쪽으로 1픽셀 이동" onClick={() => setX(x - 1)}><ArrowLeft size={14} /></button>
+          <button type="button" className="center" aria-label="로고 위치를 중앙으로 초기화" onClick={() => onChange({ x: 0, y: 0 })}><Crosshair size={13} /></button>
+          <button type="button" className="right" aria-label="로고를 오른쪽으로 1픽셀 이동" onClick={() => setX(x + 1)}><ArrowRight size={14} /></button>
+          <button type="button" className="down" aria-label="로고를 아래로 1픽셀 이동" onClick={() => setY(y + 1)}><ArrowDown size={14} /></button>
+        </div>
+        <div className="position-inputs">
+          <label><span>X</span><input type="number" min={-120} max={120} value={x} onChange={(event) => setX(Number(event.target.value))} /><small>px</small></label>
+          <label><span>Y</span><input type="number" min={-80} max={80} value={y} onChange={(event) => setY(Number(event.target.value))} /><small>px</small></label>
+        </div>
+      </div>
     </div>
   );
 }
@@ -614,6 +751,8 @@ export default function HomePage() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [notice, setNotice] = useState('');
+  const [recentIcons, setRecentIcons] = useState<BuiltInIconName[]>(recommendedIconNames.slice(0, 3));
+  const [showAllIcons, setShowAllIcons] = useState(false);
 
   useEffect(() => {
     const currentDraft = readStorage<unknown>(STORAGE_KEYS.draft, null);
@@ -621,6 +760,7 @@ export default function HomePage() {
     const restoredDraft = migrateSettings(currentDraft) ?? migrateSettings(legacyDraft);
     const currentCombinations = readStorage<unknown>(STORAGE_KEYS.combinations, null);
     const legacyCombinations = readStorage<unknown>(STORAGE_KEYS.legacyCombinations, []);
+    const storedRecentIcons = readStorage<unknown>(STORAGE_KEYS.recentIcons, []);
     const rawCombinations = Array.isArray(currentCombinations) ? currentCombinations : legacyCombinations;
     const restoredCombinations = Array.isArray(rawCombinations)
       ? rawCombinations.map(migrateCombination).filter((item): item is SavedCombination => item !== null)
@@ -628,6 +768,10 @@ export default function HomePage() {
     const frame = window.requestAnimationFrame(() => {
       if (restoredDraft) setSettings(restoredDraft);
       setSaved(restoredCombinations);
+      if (Array.isArray(storedRecentIcons)) {
+        const validRecentIcons = storedRecentIcons.filter((name): name is BuiltInIconName => typeof name === 'string' && iconOptions.some((option) => option.name === name));
+        if (validRecentIcons.length > 0) setRecentIcons(validRecentIcons.slice(0, 6));
+      }
       writeStorage(STORAGE_KEYS.combinations, restoredCombinations);
       setReady(true);
     });
@@ -638,7 +782,11 @@ export default function HomePage() {
     if (ready) writeStorage(STORAGE_KEYS.draft, settings);
   }, [ready, settings]);
 
-  const activeIcon = iconOptions.find((option) => option.name === settings.icon)?.label ?? '';
+  const activeIcon = settings.icon === 'custom' ? settings.customIcon?.fileName ?? '직접 업로드' : iconOptions.find((option) => option.name === settings.icon)?.label ?? '';
+  const quickIconNames = useMemo(() => {
+    const current = settings.icon === 'custom' ? [] : [settings.icon];
+    return Array.from(new Set([...current, ...recentIcons, ...recommendedIconNames])).slice(0, 6);
+  }, [recentIcons, settings.icon]);
   const title = useMemo(() => settings.words.map((word) => word.text.trim()).filter(Boolean).join(' '), [settings.words]);
   const updateWord = (id: string, word: WordStyle) => setSettings((current) => ({
     ...current,
@@ -649,6 +797,44 @@ export default function HomePage() {
   function flash(message: string) {
     setNotice(message);
     window.setTimeout(() => setNotice(''), 1800);
+  }
+
+  function selectIcon(name: IconName) {
+    update('icon', name);
+    if (name === 'custom') return;
+    setRecentIcons((current) => {
+      const next = [name, ...current.filter((item) => item !== name)].slice(0, 6);
+      writeStorage(STORAGE_KEYS.recentIcons, next);
+      return next;
+    });
+  }
+
+  async function uploadCustomIcon(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.target;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      flash('PNG, JPEG 또는 WebP 아이콘만 업로드할 수 있습니다.');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      flash('아이콘 파일은 2MB 이하로 올려주세요.');
+      return;
+    }
+
+    try {
+      const dataUrl = await prepareCustomIcon(file);
+      setSettings((current) => ({
+        ...current,
+        icon: 'custom',
+        customIcon: { dataUrl, fileName: file.name.slice(0, 60) },
+      }));
+      flash('커스텀 아이콘을 적용했습니다.');
+    } catch {
+      flash('아이콘 파일을 처리하지 못했습니다.');
+    }
   }
 
   function saveCombination() {
@@ -749,6 +935,7 @@ export default function HomePage() {
             <SegmentedControl value={settings.layout} onChange={(value) => update('layout', value)} />
             <div className="layout-ranges">
               <RangeField label="단어 간격" value={settings.gap} min={0} max={40} suffix="px" onChange={(value) => update('gap', value)} />
+              <PositionControl x={settings.logoOffsetX} y={settings.logoOffsetY} onChange={({ x, y }) => setSettings((current) => ({ ...current, logoOffsetX: x, logoOffsetY: y }))} />
               <div className="field-grid two">
                 <RangeField label="로고 가로 위치" value={settings.logoOffsetX} min={-120} max={120} suffix="px" onChange={(value) => update('logoOffsetX', value)} />
                 <RangeField label="로고 세로 위치" value={settings.logoOffsetY} min={-80} max={80} suffix="px" onChange={(value) => update('logoOffsetY', value)} />
@@ -763,11 +950,29 @@ export default function HomePage() {
               <ChevronDown size={16} aria-hidden="true" />
             </summary>
             <div className="section-content">
-              <div className="icon-grid" role="group" aria-label="아이콘 선택">
-                {iconOptions.map(({ name, label, Icon }) => (
-                  <button key={name} type="button" className={settings.icon === name ? 'active' : ''} onClick={() => update('icon', name)} aria-pressed={settings.icon === name} title={label}><Icon size={21} /><span>{label}</span></button>
-                ))}
+              <div className="icon-library-heading">
+                <div><strong>추천 · 최근 선택</strong><span>{iconOptions.length}개 기본 아이콘</span></div>
+                <button type="button" className={showAllIcons ? 'open' : ''} aria-expanded={showAllIcons} onClick={() => setShowAllIcons((current) => !current)}>{showAllIcons ? '접기' : '더보기'} <ChevronDown size={13} /></button>
               </div>
+              <div className="icon-grid quick-icons" role="group" aria-label="추천 및 최근 아이콘">
+                {quickIconNames.map((name) => {
+                  const option = iconOptions.find((item) => item.name === name)!;
+                  return <BuiltInIconButton key={name} option={option} active={settings.icon === name} onSelect={() => selectIcon(name)} />;
+                })}
+                {settings.customIcon && <CustomIconButton icon={settings.customIcon} active={settings.icon === 'custom'} onSelect={() => selectIcon('custom')} />}
+              </div>
+              {showAllIcons && (
+                <div className="icon-library-more">
+                  <div className="icon-grid" role="group" aria-label="전체 아이콘">
+                    {iconOptions.map((option) => <BuiltInIconButton key={option.name} option={option} active={settings.icon === option.name} onSelect={() => selectIcon(option.name)} />)}
+                  </div>
+                </div>
+              )}
+              <label className="upload-icon-button">
+                <Upload size={15} />
+                <span><strong>아이콘 직접 업로드</strong><small>PNG · JPEG · WebP, 최대 2MB</small></span>
+                <input type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadCustomIcon} />
+              </label>
               <div className="segmented shape-control" role="group" aria-label="아이콘 배경 모양">
                 {([['rounded', '라운드'], ['circle', '원형'], ['plain', '없음']] as const).map(([value, label]) => <button key={value} type="button" className={settings.iconShape === value ? 'active' : ''} onClick={() => update('iconShape', value)}>{label}</button>)}
               </div>
