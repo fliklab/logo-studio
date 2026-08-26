@@ -25,6 +25,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 type Layout = 'horizontal' | 'vertical';
 type IconShape = 'rounded' | 'circle' | 'plain';
 type IconName = 'home' | 'sparkles' | 'money' | 'growth' | 'gem' | 'leaf';
+type TextAlign = 'left' | 'center' | 'right';
 
 type TypographyStyle = {
   font: string;
@@ -42,6 +43,19 @@ type WordStyle = TypographyStyle & {
   inheritGlobal: boolean;
 };
 
+type SloganLineStyle = TypographyStyle & {
+  text: string;
+};
+
+type SloganSettings = {
+  visible: boolean;
+  align: TextAlign;
+  gap: number;
+  lineGap: number;
+  heading: SloganLineStyle;
+  body: SloganLineStyle;
+};
+
 type StudioSettings = {
   layout: Layout;
   gap: number;
@@ -56,10 +70,11 @@ type StudioSettings = {
   iconGap: number;
   globalStyle: TypographyStyle;
   words: WordStyle[];
+  slogan: SloganSettings;
 };
 
 type LegacyWordStyle = TypographyStyle & { text: string };
-type LegacyStudioSettings = Omit<StudioSettings, 'globalStyle' | 'words' | 'logoOffsetX' | 'logoOffsetY'> & {
+type LegacyStudioSettings = Omit<StudioSettings, 'globalStyle' | 'words' | 'slogan' | 'logoOffsetX' | 'logoOffsetY'> & {
   first: LegacyWordStyle;
   second: LegacyWordStyle;
 };
@@ -130,7 +145,7 @@ const defaultSettings: StudioSettings = {
   words: [
     {
       id: 'word-1',
-      text: '아임해피',
+      text: '버킷',
       inheritGlobal: true,
       font: 'Paperlogy, sans-serif',
       size: 48,
@@ -142,7 +157,7 @@ const defaultSettings: StudioSettings = {
     },
     {
       id: 'word-2',
-      text: '머니스쿨',
+      text: 'LAB',
       inheritGlobal: false,
       font: 'Paperlogy, sans-serif',
       size: 48,
@@ -153,6 +168,32 @@ const defaultSettings: StudioSettings = {
       offsetY: 0,
     },
   ],
+  slogan: {
+    visible: true,
+    align: 'center',
+    gap: 24,
+    lineGap: 7,
+    heading: {
+      text: 'Bukket Changers',
+      font: 'Pretendard, sans-serif',
+      size: 20,
+      weight: 700,
+      tracking: -0.3,
+      color: '#172033',
+      offsetX: 0,
+      offsetY: 0,
+    },
+    body: {
+      text: 'AI, AI Search 및 AX 교육의 판도를 바꿉니다.',
+      font: 'Pretendard, sans-serif',
+      size: 15,
+      weight: 400,
+      tracking: -0.1,
+      color: '#667085',
+      offsetX: 0,
+      offsetY: 0,
+    },
+  },
 };
 
 function isTypographyStyle(value: unknown): value is TypographyStyle {
@@ -191,6 +232,32 @@ function isWordStyle(value: unknown): value is WordStyle {
   return typeof item.id === 'string' && typeof item.text === 'string' && typeof item.inheritGlobal === 'boolean';
 }
 
+function isSloganLineStyle(value: unknown): value is SloganLineStyle {
+  return isTypographyStyle(value) && typeof (value as Partial<SloganLineStyle>).text === 'string';
+}
+
+function migrateSlogan(value: unknown): SloganSettings {
+  if (!value || typeof value !== 'object') return structuredClone(defaultSettings.slogan);
+  const item = value as Partial<SloganSettings>;
+  if (
+    typeof item.visible !== 'boolean' ||
+    (item.align !== 'left' && item.align !== 'center' && item.align !== 'right') ||
+    typeof item.gap !== 'number' ||
+    typeof item.lineGap !== 'number' ||
+    !isSloganLineStyle(item.heading) ||
+    !isSloganLineStyle(item.body)
+  ) return structuredClone(defaultSettings.slogan);
+
+  return {
+    visible: item.visible,
+    align: item.align,
+    gap: item.gap,
+    lineGap: item.lineGap,
+    heading: { ...item.heading },
+    body: { ...item.body },
+  };
+}
+
 function migrateSettings(value: unknown): StudioSettings | null {
   if (!hasBaseSettings(value)) return null;
   const item = value as Partial<StudioSettings & LegacyStudioSettings>;
@@ -201,6 +268,7 @@ function migrateSettings(value: unknown): StudioSettings | null {
       ...item,
       globalStyle: { ...defaultSettings.globalStyle, ...item.globalStyle },
       words: item.words.map((word) => ({ ...word })),
+      slogan: migrateSlogan(item.slogan),
     } as StudioSettings;
   }
 
@@ -230,6 +298,7 @@ function migrateSettings(value: unknown): StudioSettings | null {
         { id: 'legacy-word-1', inheritGlobal: true, ...item.first },
         { id: 'legacy-word-2', inheritGlobal: false, ...item.second },
       ],
+      slogan: structuredClone(defaultSettings.slogan),
     };
   }
 
@@ -302,18 +371,49 @@ function LogoLockup({ settings, compact = false }: { settings: StudioSettings; c
   };
 
   return (
-    <div
-      className={`logo-lockup layout-${settings.layout}${compact ? ' compact' : ''}`}
-      style={{
-        gap: compact ? 8 : settings.iconGap,
-        '--logo-offset-x': `${compact ? 0 : settings.logoOffsetX}px`,
-        '--logo-offset-y': `${compact ? 0 : settings.logoOffsetY}px`,
-      } as CSSProperties}
-    >
+    <div className={`logo-lockup layout-${settings.layout}${compact ? ' compact' : ''}`} style={{ gap: compact ? 8 : settings.iconGap }}>
       <LogoMark settings={settings} compact={compact} />
       <div className="logo-words" style={{ gap: compact ? 2 : settings.gap }}>
         {settings.words.map((word) => <span key={word.id} style={wordStyle(word)}>{word.text}</span>)}
       </div>
+    </div>
+  );
+}
+
+function SloganBlock({ slogan, compact = false }: { slogan: SloganSettings; compact?: boolean }) {
+  const lineStyle = (line: SloganLineStyle, scale: number) => ({
+    fontFamily: line.font,
+    fontSize: compact ? Math.max(7, line.size * scale) : line.size,
+    fontWeight: line.weight,
+    letterSpacing: compact ? line.tracking * scale : line.tracking,
+    color: line.color,
+    transform: compact ? undefined : `translate(${line.offsetX}px, ${line.offsetY}px)`,
+  });
+
+  return (
+    <div
+      className={`slogan-block${compact ? ' compact' : ''}`}
+      style={{ textAlign: slogan.align, gap: compact ? 2 : slogan.lineGap }}
+      aria-label="로고 슬로건"
+    >
+      {slogan.heading.text.trim() && <strong style={lineStyle(slogan.heading, 0.42)}>{slogan.heading.text}</strong>}
+      {slogan.body.text.trim() && <span style={lineStyle(slogan.body, 0.46)}>{slogan.body.text}</span>}
+    </div>
+  );
+}
+
+function LogoComposition({ settings, compact = false }: { settings: StudioSettings; compact?: boolean }) {
+  return (
+    <div
+      className={`brand-composition${compact ? ' compact' : ''}`}
+      style={{
+        gap: compact ? 5 : settings.slogan.gap,
+        '--logo-offset-x': `${compact ? 0 : settings.logoOffsetX}px`,
+        '--logo-offset-y': `${compact ? 0 : settings.logoOffsetY}px`,
+      } as CSSProperties}
+    >
+      <LogoLockup settings={settings} compact={compact} />
+      {settings.slogan.visible && <SloganBlock slogan={settings.slogan} compact={compact} />}
     </div>
   );
 }
@@ -372,10 +472,16 @@ function ColorField({ label, value, disabled = false, onChange }: { label: strin
 function TypographyFields({
   value,
   disabled = false,
+  sizeMin = 24,
+  sizeMax = 86,
+  trackingStep = 0.5,
   onChange,
 }: {
   value: TypographyStyle;
   disabled?: boolean;
+  sizeMin?: number;
+  sizeMax?: number;
+  trackingStep?: number;
   onChange: (value: TypographyStyle) => void;
 }) {
   const set = <K extends keyof TypographyStyle>(key: K, next: TypographyStyle[K]) => onChange({ ...value, [key]: next });
@@ -388,10 +494,10 @@ function TypographyFields({
         </select>
       </label>
       <div className="field-grid two">
-        <RangeField label="크기" value={value.size} min={24} max={86} suffix="px" disabled={disabled} onChange={(next) => set('size', next)} />
+        <RangeField label="크기" value={value.size} min={sizeMin} max={sizeMax} suffix="px" disabled={disabled} onChange={(next) => set('size', next)} />
         <RangeField label="굵기" value={value.weight} min={300} max={900} step={100} disabled={disabled} onChange={(next) => set('weight', next)} />
       </div>
-      <RangeField label="자간" value={value.tracking} min={-6} max={12} step={0.5} suffix="px" disabled={disabled} onChange={(next) => set('tracking', next)} />
+      <RangeField label="자간" value={value.tracking} min={-6} max={12} step={trackingStep} suffix="px" disabled={disabled} onChange={(next) => set('tracking', next)} />
       <div className="field-grid two">
         <RangeField label="가로 오프셋" value={value.offsetX} min={-60} max={60} suffix="px" disabled={disabled} onChange={(next) => set('offsetX', next)} />
         <RangeField label="세로 오프셋" value={value.offsetY} min={-40} max={40} suffix="px" disabled={disabled} onChange={(next) => set('offsetY', next)} />
@@ -412,6 +518,52 @@ function GlobalStyleEditor({ style, onChange }: { style: TypographyStyle; onChan
       <div className="section-content">
         <p className="inherit-help">글꼴, 크기, 굵기, 자간, 색상과 오프셋을 한 번에 조절합니다.</p>
         <TypographyFields value={style} onChange={onChange} />
+      </div>
+    </details>
+  );
+}
+
+function SloganEditor({ slogan, onChange }: { slogan: SloganSettings; onChange: (slogan: SloganSettings) => void }) {
+  const set = <K extends keyof SloganSettings>(key: K, value: SloganSettings[K]) => onChange({ ...slogan, [key]: value });
+  return (
+    <details className="control-section slogan-editor" open>
+      <summary>
+        <span className="section-index slogan">SUB</span>
+        <span><strong>슬로건</strong><small>로고 아래 제목과 설명</small></span>
+        <ChevronDown size={16} aria-hidden="true" />
+      </summary>
+      <div className="section-content">
+        <label className="inherit-toggle slogan-toggle">
+          <input type="checkbox" checked={slogan.visible} onChange={(event) => set('visible', event.target.checked)} />
+          <span><strong>슬로건 표시</strong><small>로고 아래에 슬로건 제목과 설명을 표시합니다.</small></span>
+        </label>
+
+        <div className={`slogan-fields${slogan.visible ? '' : ' disabled'}`}>
+          <div className="slogan-layout-controls">
+            <label>텍스트 정렬</label>
+            <div className="segmented" role="group" aria-label="슬로건 정렬">
+              {([['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']] as const).map(([value, label]) => (
+                <button key={value} type="button" className={slogan.align === value ? 'active' : ''} aria-pressed={slogan.align === value} disabled={!slogan.visible} onClick={() => set('align', value)}>{label}</button>
+              ))}
+            </div>
+          </div>
+          <div className="field-grid two">
+            <RangeField label="로고와 간격" value={slogan.gap} min={8} max={64} suffix="px" disabled={!slogan.visible} onChange={(value) => set('gap', value)} />
+            <RangeField label="줄 간격" value={slogan.lineGap} min={0} max={24} suffix="px" disabled={!slogan.visible} onChange={(value) => set('lineGap', value)} />
+          </div>
+
+          <div className="slogan-line-editor">
+            <div className="slogan-line-heading"><strong>슬로건 제목</strong><span>짧은 영문·브랜드 문구</span></div>
+            <label className="text-field"><span>텍스트</span><input value={slogan.heading.text} maxLength={40} disabled={!slogan.visible} onChange={(event) => set('heading', { ...slogan.heading, text: event.target.value })} /></label>
+            <TypographyFields value={slogan.heading} sizeMin={12} sizeMax={36} trackingStep={0.1} disabled={!slogan.visible} onChange={(heading) => set('heading', { ...slogan.heading, ...heading })} />
+          </div>
+
+          <div className="slogan-line-editor">
+            <div className="slogan-line-heading"><strong>설명 본문</strong><span>본문에 자주 쓰는 글씨체 권장</span></div>
+            <label className="text-field textarea-field"><span>텍스트</span><textarea value={slogan.body.text} rows={2} maxLength={100} disabled={!slogan.visible} onChange={(event) => set('body', { ...slogan.body, text: event.target.value })} /></label>
+            <TypographyFields value={slogan.body} sizeMin={10} sizeMax={28} trackingStep={0.1} disabled={!slogan.visible} onChange={(body) => set('body', { ...slogan.body, ...body })} />
+          </div>
+        </div>
       </div>
     </details>
   );
@@ -631,6 +783,7 @@ export default function HomePage() {
           </details>
 
           <GlobalStyleEditor style={settings.globalStyle} onChange={(style) => update('globalStyle', style)} />
+          <SloganEditor slogan={settings.slogan} onChange={(slogan) => update('slogan', slogan)} />
 
           {settings.words.map((word, index) => (
             <WordEditor
@@ -658,7 +811,7 @@ export default function HomePage() {
           <div className="canvas-wrap">
             <div className="logo-canvas" style={{ backgroundColor: settings.canvasColor, backgroundImage: `radial-gradient(${hexToRgba(settings.globalStyle.color, 0.11)} 0.8px, transparent 0.8px)` }}>
               <div className="canvas-rulers" aria-hidden="true"><span /><span /></div>
-              <LogoLockup settings={settings} />
+              <LogoComposition settings={settings} />
               <span className="canvas-size">1200 × 600</span>
             </div>
           </div>
@@ -695,7 +848,7 @@ export default function HomePage() {
             <div className="saved-list">
               {saved.map((item) => (
                 <article key={item.id} className={activeId === item.id ? 'active' : ''}>
-                  <button type="button" className="saved-preview" onClick={() => loadCombination(item)}><LogoLockup settings={item.settings} compact /></button>
+                  <button type="button" className="saved-preview" onClick={() => loadCombination(item)}><LogoComposition settings={item.settings} compact /></button>
                   <div>
                     <button type="button" className="saved-name" onClick={() => loadCombination(item)}><strong>{item.name}</strong><small>{new Intl.DateTimeFormat('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(item.savedAt))}</small></button>
                     <button type="button" className="delete-button" onClick={() => deleteCombination(item.id)} aria-label={`${item.name} 삭제`}><Trash2 size={14} /></button>
