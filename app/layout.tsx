@@ -8,9 +8,9 @@ export const metadata: Metadata = {
     title: '두 단어 로고 스튜디오',
     description: '아이콘 · 글꼴 · 배치 · 색상 조합',
     type: 'website',
-    url: 'https://two-word-logo-studio.jsh852.chatgpt.site',
+    url: 'https://logo-studio-sable.vercel.app',
     images: [{
-      url: 'https://two-word-logo-studio.jsh852.chatgpt.site/og.png',
+      url: 'https://logo-studio-sable.vercel.app/og.png',
       width: 1200,
       height: 630,
       alt: '두 단어 로고 스튜디오',
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: '두 단어 로고 스튜디오',
     description: '아이콘 · 글꼴 · 배치 · 색상 조합',
-    images: ['https://two-word-logo-studio.jsh852.chatgpt.site/og.png'],
+    images: ['https://logo-studio-sable.vercel.app/og.png'],
   },
 };
 
