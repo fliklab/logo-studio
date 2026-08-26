@@ -3,8 +3,6 @@
 @import url('https://cdn.jsdelivr.net/gh/fonts-archive/Paperlogy/Paperlogy.css');
 @import url('https://cdn.jsdelivr.net/gh/fonts-archive/GmarketSans/GmarketSans.css');
 @import url('https://cdn.jsdelivr.net/gh/fonts-archive/NanumSquare/NanumSquare.css');
-@import 'tailwindcss';
-
 :root {
   --ink: #172033;
   --muted: #778195;
