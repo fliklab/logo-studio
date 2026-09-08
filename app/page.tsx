@@ -386,7 +386,7 @@ const defaultSettings: StudioSettings = {
   words: [
     {
       id: 'word-1',
-      text: '버킷',
+      text: 'Logo',
       inheritTypography: true,
       inheritColor: true,
       font: 'Paperlogy, sans-serif',
@@ -399,7 +399,7 @@ const defaultSettings: StudioSettings = {
     },
     {
       id: 'word-2',
-      text: 'LAB',
+      text: 'Studio',
       inheritTypography: false,
       inheritColor: false,
       font: 'Paperlogy, sans-serif',
@@ -574,6 +574,16 @@ function migrateSettings(value: unknown): StudioSettings | null {
   }
 
   return null;
+}
+
+function migrateDefaultDraftWords(settings: StudioSettings): StudioSettings {
+  const isPreviousDefault = settings.words.length === 2 && settings.words[0].text === '버킷' && settings.words[1].text === 'LAB';
+  if (!isPreviousDefault) return settings;
+
+  return {
+    ...settings,
+    words: settings.words.map((word, index) => ({ ...word, text: index === 0 ? 'Logo' : 'Studio' })),
+  };
 }
 
 function migrateCombination(value: unknown): SavedCombination | null {
@@ -1147,7 +1157,8 @@ export default function HomePage() {
   useEffect(() => {
     const currentDraft = readStorage<unknown>(STORAGE_KEYS.draft, null);
     const legacyDraft = readStorage<unknown>(STORAGE_KEYS.legacyDraft, null);
-    const restoredDraft = migrateSettings(currentDraft) ?? migrateSettings(legacyDraft);
+    const migratedDraft = migrateSettings(currentDraft) ?? migrateSettings(legacyDraft);
+    const restoredDraft = migratedDraft ? migrateDefaultDraftWords(migratedDraft) : null;
     const currentCombinations = readStorage<unknown>(STORAGE_KEYS.combinations, null);
     const legacyCombinations = readStorage<unknown>(STORAGE_KEYS.legacyCombinations, []);
     const storedRecentIcons = readStorage<unknown>(STORAGE_KEYS.recentIcons, []);
