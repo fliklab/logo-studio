@@ -94,7 +94,6 @@ import {
   TreePine,
   TrendingUp,
   Trophy,
-  Type,
   Upload,
   UserRound,
   Users,
@@ -107,7 +106,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import Image from 'next/image';
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type CSSProperties } from 'react';
 
 type Layout = 'horizontal' | 'vertical';
 type IconShape = 'rounded' | 'circle' | 'plain';
@@ -428,6 +427,97 @@ const defaultSettings: StudioSettings = {
     }],
   },
 };
+
+type LogoTemplate = {
+  id: string;
+  name: string;
+  category: string;
+  settings: StudioSettings;
+};
+
+function createTemplate(
+  id: string,
+  name: string,
+  category: string,
+  words: string[],
+  slogan: string,
+  style: Pick<StudioSettings, 'icon' | 'iconShape' | 'iconColor' | 'iconBackground' | 'canvasColor'> &
+    Partial<Pick<StudioSettings, 'layout' | 'iconSize' | 'iconGap' | 'gap'>>,
+  typography: Pick<TypographyStyle, 'font' | 'size' | 'weight' | 'tracking' | 'color'>,
+  accent = typography.color,
+): LogoTemplate {
+  const globalStyle = { ...defaultSettings.globalStyle, ...typography };
+  return {
+    id,
+    name,
+    category,
+    settings: {
+      ...defaultSettings,
+      ...style,
+      globalStyle,
+      words: words.map((text, index) => ({
+        ...globalStyle,
+        id: `word-${index + 1}`,
+        text,
+        inheritTypography: true,
+        inheritColor: index === 0 || accent === typography.color,
+        color: index === 0 ? typography.color : accent,
+      })),
+      slogan: {
+        ...defaultSettings.slogan,
+        visible: Boolean(slogan),
+        lines: [{ ...defaultSettings.slogan.lines[0], text: slogan, color: typography.color, size: 24, weight: 500 }],
+      },
+    },
+  };
+}
+
+const logoTemplates = [
+  createTemplate('orbit', '오르빗 랩', '기술 · 스타트업', ['Orbit', 'Lab'], 'Ideas in motion',
+    { icon: 'rocket', iconShape: 'rounded', iconColor: '#0D1739', iconBackground: '#A8B9FF', canvasColor: '#111C3E', iconSize: 96 },
+    { font: 'Gmarket Sans, sans-serif', size: 78, weight: 700, tracking: -4, color: '#FFFFFF' }, '#A8B9FF'),
+  createTemplate('garden', '모스 가든', '라이프스타일', ['Moss', 'Garden'], 'Grow gently',
+    { icon: 'leaf', iconShape: 'circle', iconColor: '#F6F9EB', iconBackground: '#315641', canvasColor: '#E8EFDF', layout: 'vertical', iconSize: 104, gap: 1 },
+    { font: 'Hahmlet, serif', size: 68, weight: 600, tracking: -4, color: '#254734' }),
+  createTemplate('coffee', '모닝 컵', '카페 · 식음료', ['Morning', 'Cup'], 'Coffee & bakery',
+    { icon: 'coffee', iconShape: 'plain', iconColor: '#803D2B', iconBackground: '#FFE2C4', canvasColor: '#FBE6CC', iconSize: 110, iconGap: 6 },
+    { font: 'Hahmlet, serif', size: 66, weight: 800, tracking: -4, color: '#602C24' }),
+  createTemplate('class', '한걸음 클래스', '교육', ['한걸음', '클래스'], '배우는 즐거움',
+    { icon: 'book', iconShape: 'rounded', iconColor: '#153FAD', iconBackground: '#FFFFFF', canvasColor: '#DCE8FF', iconSize: 96 },
+    { font: 'Paperlogy, sans-serif', size: 72, weight: 800, tracking: -4, color: '#153FAD' }),
+  createTemplate('studio', '폼 스튜디오', '디자인 · 크리에이티브', ['FORM', 'STUDIO'], '',
+    { icon: 'shapes', iconShape: 'plain', iconColor: '#271C27', iconBackground: '#F5CBDA', canvasColor: '#F5CBDA', layout: 'vertical', iconSize: 112, gap: 2 },
+    { font: 'Gmarket Sans, sans-serif', size: 86, weight: 700, tracking: -5, color: '#271C27' }),
+  createTemplate('trail', '트레일 클럽', '여행 · 아웃도어', ['Trail', 'Club'], 'Find your own way',
+    { icon: 'mountain', iconShape: 'circle', iconColor: '#F8D26D', iconBackground: '#263122', canvasColor: '#F4D788', iconSize: 104 },
+    { font: 'Paperlogy, sans-serif', size: 86, weight: 900, tracking: -4, color: '#263122' }),
+  createTemplate('wellness', '온유 웰니스', '건강 · 웰니스', ['온유', '웰니스'], '나를 돌보는 시간',
+    { icon: 'sun', iconShape: 'plain', iconColor: '#664186', iconBackground: '#EDE2F5', canvasColor: '#EDE2F5', iconSize: 110, iconGap: 4 },
+    { font: 'Noto Serif KR, serif', size: 70, weight: 700, tracking: -4, color: '#4C2F66' }),
+  createTemplate('goods', '데일리 굿즈', '쇼핑 · 리테일', ['Daily', 'Goods'], 'Made for every day',
+    { icon: 'shopping-bag', iconShape: 'rounded', iconColor: '#FFF6E5', iconBackground: '#AE3D26', canvasColor: '#FFF4E2', iconSize: 98 },
+    { font: 'Paperlogy, sans-serif', size: 76, weight: 800, tracking: -4, color: '#6B281B' }, '#AF3825'),
+  createTemplate('collective', '이음 콜렉티브', '모임 · 커뮤니티', ['이음', 'Collective'], '함께 만드는 변화',
+    { icon: 'handshake', iconShape: 'circle', iconColor: '#25222E', iconBackground: '#E2EEAE', canvasColor: '#292632', iconSize: 100 },
+    { font: 'Paperlogy, sans-serif', size: 72, weight: 700, tracking: -4, color: '#F9F7F2' }, '#E2EEAE'),
+];
+
+function subscribeToPage(onChange: () => void) {
+  function handleHashChange() {
+    window.scrollTo(0, 0);
+    onChange();
+  }
+  window.addEventListener('hashchange', handleHashChange);
+  return () => window.removeEventListener('hashchange', handleHashChange);
+}
+
+function isEditorPage() {
+  return window.location.hash === '#editor';
+}
+
+function isEditorPageOnServer() {
+  return false;
+}
 
 function isTypographyStyle(value: unknown): value is TypographyStyle {
   if (!value || typeof value !== 'object') return false;
@@ -896,6 +986,42 @@ function LogoCanvas({ settings, thumbnail = false, showGrid = false, selectedEle
   );
 }
 
+function TemplateCatalog({ ready, onSelect }: { ready: boolean; onSelect: (template: LogoTemplate) => void }) {
+  return (
+    <main className="template-catalog" aria-labelledby="catalog-title">
+      <div className="catalog-heading">
+        <h1 id="catalog-title" className="entrance entrance-1">로고 템플릿</h1>
+        <p className="entrance entrance-2">마음에 드는 로고를 골라 브랜드 이름과 색상을 바꿔보세요.</p>
+      </div>
+      <ul className="template-grid entrance entrance-3">
+        {logoTemplates.map((template) => (
+          <li key={template.id}>
+            <button
+              type="button"
+              className="template-card"
+              disabled={!ready}
+              aria-label={`${template.name} 템플릿 편집하기`}
+              aria-describedby={`template-category-${template.id}`}
+              onClick={() => onSelect(template)}
+            >
+              <div className="template-art" style={{ backgroundColor: template.settings.canvasColor }} aria-hidden="true">
+                <LogoCanvas settings={template.settings} thumbnail />
+              </div>
+              <div className="template-caption">
+                <div>
+                  <strong>{template.name}</strong>
+                  <span id={`template-category-${template.id}`}>{template.category}</span>
+                </div>
+                <span className="template-action">편집하기</span>
+              </div>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}
+
 function SegmentedControl({ value, onChange }: { value: Layout; onChange: (value: Layout) => void }) {
   return (
     <div className="segmented" role="group" aria-label="텍스트 배치">
@@ -1143,6 +1269,10 @@ function WordEditor({
 }
 
 export default function HomePage() {
+  const showEditor = useSyncExternalStore(subscribeToPage, isEditorPage, isEditorPageOnServer);
+  const iconMakerDialog = useRef<HTMLDialogElement>(null);
+  const editorHeading = useRef<HTMLHeadingElement>(null);
+  const focusEditorOnOpen = useRef(false);
   const [settings, setSettings] = useState<StudioSettings>(defaultSettings);
   const [saved, setSaved] = useState<SavedCombination[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -1184,6 +1314,13 @@ export default function HomePage() {
   useEffect(() => {
     if (ready) writeStorage(STORAGE_KEYS.draft, settings);
   }, [ready, settings]);
+
+  useEffect(() => {
+    if (showEditor && focusEditorOnOpen.current) {
+      editorHeading.current?.focus({ preventScroll: true });
+      focusEditorOnOpen.current = false;
+    }
+  }, [showEditor]);
 
   const quickIconNames = useMemo(() => {
     const current = settings.icon === 'custom' ? [] : [settings.icon];
@@ -1388,24 +1525,55 @@ export default function HomePage() {
     flash('가독성을 확인한 랜덤 조합을 적용했습니다.');
   }
 
-  return (
-    <main className="studio-shell">
-      <header className="app-header entrance entrance-1">
-        <div className="app-identity">
-          <span className="app-symbol"><Layers3 size={18} strokeWidth={2.4} /></span>
-          <div><h1>로고 스튜디오</h1><p>다단어 로고 · 로컬 작업공간</p></div>
-        </div>
-        <div className="header-status">
-          <span className="autosave"><Check size={14} /> 이 기기에 자동 저장</span>
-          <button type="button" className="button secondary icon-button" onClick={resetSettings} aria-label="기본값으로 초기화" title="기본값으로 초기화"><RotateCcw size={17} /></button>
-          <button type="button" className="button secondary" onClick={duplicateCurrent}><Plus size={16} /> 새 조합</button>
-          <button type="button" className="button primary" onClick={saveCombination}><Save size={16} /> 조합 저장</button>
-        </div>
-      </header>
+  function openTemplate(template: LogoTemplate) {
+    setSettings(structuredClone(template.settings));
+    setActiveId(null);
+    setSelectedPreviewElement(null);
+    setRandomPalette(null);
+    focusEditorOnOpen.current = true;
+    window.location.hash = 'editor';
+    flash(`${template.name} 템플릿을 열었습니다.`);
+  }
 
-      <div className="studio-layout">
+  return (
+    <div className={`studio-shell ${showEditor ? 'studio-editor-page' : 'studio-catalog-page'}`}>
+      <div className="studio-header-stack">
+        <header className="app-header">
+          <a className="app-identity" href="#templates">
+            <span className="app-symbol"><Layers3 size={18} strokeWidth={2.4} /></span>
+            <strong>로고 스튜디오</strong>
+          </a>
+          <nav className="studio-nav" aria-label="주 메뉴">
+            <a href="#templates" aria-current={showEditor ? undefined : 'page'}>로고 템플릿</a>
+            <button type="button" className="studio-nav-upcoming" aria-haspopup="dialog" onClick={() => iconMakerDialog.current?.showModal()}>
+              아이콘 제작기 <small>추후 추가 예정</small>
+            </button>
+            <a href="#editor" aria-current={showEditor ? 'page' : undefined}>편집 도구</a>
+          </nav>
+        </header>
+        {showEditor && (
+          <div className="editor-header" role="region" aria-label="로고 편집 작업공간">
+            <span className="editor-workspace-label">다단어 로고 · 로컬 작업공간</span>
+            <div className="header-status">
+              <span className="autosave"><Check size={14} /> 이 기기에 자동 저장</span>
+              <button type="button" className="button secondary icon-button" onClick={resetSettings} aria-label="기본값으로 초기화" title="기본값으로 초기화"><RotateCcw size={17} /></button>
+              <button type="button" className="button secondary" onClick={duplicateCurrent}><Plus size={16} /> 새 조합</button>
+              <button type="button" className="button primary" onClick={saveCombination} aria-label="조합 저장"><Save size={16} /> 조합 저장</button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <dialog ref={iconMakerDialog} className="studio-dialog" aria-labelledby="icon-maker-title">
+        <h2 id="icon-maker-title">아이콘 제작기는 준비 중이에요</h2>
+        <form method="dialog">
+          <button type="submit" className="studio-dialog-close">닫기</button>
+        </form>
+      </dialog>
+
+      {showEditor ? <main className="studio-layout">
         <aside className="controls-panel entrance entrance-2" aria-label="로고 속성 편집">
-          <div className="panel-heading"><span><Type size={15} /> EDITOR</span><h2>로고 구성</h2><p>아이콘과 여러 단어의 모양을 각각 조절합니다.</p></div>
+          <div className="panel-heading"><h1 ref={editorHeading} tabIndex={-1}>로고 편집 도구</h1><p>아이콘과 여러 단어의 모양을 각각 조절합니다.</p></div>
           <details className="control-section layout-control">
             <summary>
               <span className="section-index layout">LAY</span>
@@ -1567,9 +1735,11 @@ export default function HomePage() {
           )}
           <div className="storage-note"><BadgeDollarSign size={16} /><span>서버 저장으로 이전할 수 있도록 조합 데이터와 편집 상태를 분리해 저장합니다.</span></div>
         </aside>
-      </div>
+      </main> : (
+        <TemplateCatalog ready={ready} onSelect={openTemplate} />
+      )}
 
       <div className={`toast ${notice ? 'show' : ''}`} role="status" aria-live="polite">{notice}</div>
-    </main>
+    </div>
   );
 }

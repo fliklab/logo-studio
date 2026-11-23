@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
 import './globals.css';
 
+const description = '로고 템플릿을 고르고 브랜드 이름, 아이콘, 글꼴, 색상과 배치를 편집하세요. 작업은 이 브라우저에 저장됩니다.';
+
 export const metadata: Metadata = {
   title: '로고 스튜디오',
-  description: '18개 아이콘과 커스텀 업로드, 19개 글꼴, 다단어·슬로건·정밀 위치를 조합하고 저장하는 브라우저 기반 로고 작업공간',
+  description,
   openGraph: {
-    title: '다단어 로고 스튜디오',
-    description: '18개 아이콘 · 커스텀 업로드 · 19개 글꼴 · 정밀 위치 · 슬로건 편집',
+    title: '로고 스튜디오',
+    description,
     type: 'website',
     url: 'https://logo-studio-sable.vercel.app',
     images: [{
@@ -18,8 +20,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: '다단어 로고 스튜디오',
-    description: '18개 아이콘 · 커스텀 업로드 · 19개 글꼴 · 정밀 위치 · 슬로건 편집',
+    title: '로고 스튜디오',
+    description,
     images: ['https://logo-studio-sable.vercel.app/og.png'],
   },
 };
