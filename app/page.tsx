@@ -1614,7 +1614,15 @@ export default function HomePage() {
 
       {showEditor ? <main className="studio-layout">
         <aside className="controls-panel entrance entrance-2" aria-label="로고 속성 편집">
-          <div className="panel-heading"><h1 ref={editorHeading} tabIndex={-1}>로고 편집 도구</h1><p>아이콘과 여러 단어의 모양을 각각 조절합니다.</p></div>
+          <div className="panel-heading">
+            <h1 ref={editorHeading} tabIndex={-1}>로고 편집 도구</h1>
+            <p>아이콘과 여러 단어의 모양을 각각 조절합니다.</p>
+            <div className="add-element-area">
+              <button type="button" className="add-word-button" onClick={addWord}><Plus size={16} aria-hidden="true" /> 단어 추가</button>
+              <button type="button" className="add-slogan-button" onClick={addSlogan}><Plus size={16} aria-hidden="true" /> 슬로건 추가</button>
+              <span>단어 {settings.words.length}개 · 슬로건 {settings.slogan.lines.length}개</span>
+            </div>
+          </div>
           <details className="control-section layout-control">
             <summary>
               <span className="section-index layout">LAY</span>
@@ -1702,12 +1710,6 @@ export default function HomePage() {
             selectedLineIndex={selectedPreviewElement?.startsWith('slogan:') ? Number(selectedPreviewElement.slice('slogan:'.length)) : null}
             onChange={(slogan) => update('slogan', slogan)}
           />
-
-          <div className="add-element-area">
-            <button type="button" className="add-word-button" onClick={addWord}><Plus size={15} /> 단어 추가</button>
-            <button type="button" className="add-slogan-button" onClick={addSlogan}><Plus size={15} /> 슬로건 추가</button>
-            <span>단어 {settings.words.length}개 · 슬로건 {settings.slogan.lines.length}개</span>
-          </div>
         </aside>
 
         <section className="preview-stage entrance entrance-3" aria-label="로고 실시간 미리보기">

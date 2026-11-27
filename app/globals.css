@@ -197,12 +197,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .remove-word-button { min-height: 36px; border: 1px solid #eadfe1; border-radius: 9px; background: #fffafa; color: #a04c55; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 9px; font-weight: 750; }
 .remove-word-button:hover:not(:disabled) { border-color: #ddbfc4; background: #fff3f4; }
 .remove-word-button:disabled { cursor: not-allowed; opacity: .42; }
-.add-element-area { padding: 16px 22px 20px; border-top: 1px solid var(--soft-line); display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 8px; }
-.add-word-button, .add-slogan-button { min-height: 42px; border: 1px dashed #9eb7e4; border-radius: 10px; background: #f7faff; color: var(--blue); display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 10px; font-weight: 800; }
-.add-word-button:hover { border-style: solid; background: var(--blue-soft); }
-.add-slogan-button { border-color: #c8b7e7; background: #fbf9ff; color: #6d28d9; }
-.add-slogan-button:hover { border-style: solid; background: #f4efff; }
-.add-element-area > span { grid-column: 1 / -1; color: #929baa; text-align: center; font-size: 9px; font-variant-numeric: tabular-nums; }
+.add-element-area { margin-top: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.add-word-button, .add-slogan-button { min-height: 44px; border: 1px solid #9eb7e4; border-radius: 8px; background: var(--blue-soft); color: #1d4fb8; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 700; word-break: keep-all; transition: background .16s ease; }
+.add-word-button:hover { background: #e0ebff; }
+.add-slogan-button { border-color: #c8b7e7; background: #f4efff; color: #6d28d9; }
+.add-slogan-button:hover { background: #ebe1ff; }
+.add-element-area > span { grid-column: 1 / -1; color: #596579; font-size: 12px; line-height: 1.4; font-variant-numeric: tabular-nums; }
 
 .preview-stage { min-width: 0; padding: 0 28px 24px; background: #f5f7fa; display: grid; grid-template-rows: 58px minmax(390px, 1fr) auto auto; }
 .stage-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
@@ -320,7 +320,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .palette-heading { display: none; }
   .saved-list { grid-template-columns: 1fr 1fr; }
   .panel-heading, .control-section summary, .section-content { padding-left: 14px; padding-right: 14px; }
-  .add-element-area { padding-left: 14px; padding-right: 14px; }
 }
 
 @media (max-width: 520px) {
