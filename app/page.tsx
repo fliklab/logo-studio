@@ -106,7 +106,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import Image from 'next/image';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type CSSProperties, type FormEvent } from 'react';
 
 type Layout = 'horizontal' | 'vertical';
 type IconShape = 'rounded' | 'circle' | 'plain';
@@ -667,7 +667,9 @@ function migrateSettings(value: unknown): StudioSettings | null {
 }
 
 function migrateDefaultDraftWords(settings: StudioSettings): StudioSettings {
-  const isPreviousDefault = settings.words.length === 2 && settings.words[0].text === '버킷' && settings.words[1].text === 'LAB';
+  const isPreviousDefault = settings.words.length === 2 &&
+    settings.words.every((word, index) => word.id === `word-${index + 1}` || word.id === `legacy-word-${index + 1}`) &&
+    settings.words[0].text === '버킷' && settings.words[1].text === 'LAB';
   if (!isPreviousDefault) return settings;
 
   return {
@@ -986,12 +988,13 @@ function LogoCanvas({ settings, thumbnail = false, showGrid = false, selectedEle
   );
 }
 
-function TemplateCatalog({ ready, onSelect }: { ready: boolean; onSelect: (template: LogoTemplate) => void }) {
+function TemplateCatalog({ ready, onStart, onSelect }: { ready: boolean; onStart: () => void; onSelect: (template: LogoTemplate) => void }) {
   return (
     <main className="template-catalog" aria-labelledby="catalog-title">
       <div className="catalog-heading">
         <h1 id="catalog-title" className="entrance entrance-1">로고 템플릿</h1>
         <p className="entrance entrance-2">마음에 드는 로고를 골라 브랜드 이름과 색상을 바꿔보세요.</p>
+        <button type="button" className="studio-dialog-close catalog-start entrance entrance-3" aria-haspopup="dialog" disabled={!ready} onClick={onStart}>시작하기</button>
       </div>
       <ul className="template-grid entrance entrance-3">
         {logoTemplates.map((template) => (
@@ -1271,6 +1274,7 @@ function WordEditor({
 export default function HomePage() {
   const showEditor = useSyncExternalStore(subscribeToPage, isEditorPage, isEditorPageOnServer);
   const iconMakerDialog = useRef<HTMLDialogElement>(null);
+  const logoNameDialog = useRef<HTMLDialogElement>(null);
   const editorHeading = useRef<HTMLHeadingElement>(null);
   const focusEditorOnOpen = useRef(false);
   const [settings, setSettings] = useState<StudioSettings>(defaultSettings);
@@ -1525,13 +1529,38 @@ export default function HomePage() {
     flash('가독성을 확인한 랜덤 조합을 적용했습니다.');
   }
 
-  function openTemplate(template: LogoTemplate) {
-    setSettings(structuredClone(template.settings));
+  function openEditor(nextSettings: StudioSettings) {
+    setSettings(nextSettings);
     setActiveId(null);
     setSelectedPreviewElement(null);
     setRandomPalette(null);
     focusEditorOnOpen.current = true;
     window.location.hash = 'editor';
+  }
+
+  function startLogo(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const name = new FormData(form).get('logoName');
+    if (typeof name !== 'string' || !name.trim()) return;
+
+    const draft = structuredClone(defaultSettings);
+    const words = name.trim().split(/\s+/).map((text, index) => ({
+      ...(draft.words[index] ?? draft.words[0]),
+      id: `named-word-${index + 1}`,
+      text,
+    }));
+    logoNameDialog.current?.close();
+    form.reset();
+    openEditor({
+      ...draft,
+      words,
+      slogan: { ...draft.slogan, visible: false, lines: [{ ...draft.slogan.lines[0], text: '' }] },
+    });
+  }
+
+  function openTemplate(template: LogoTemplate) {
+    openEditor(structuredClone(template.settings));
     flash(`${template.name} 템플릿을 열었습니다.`);
   }
 
@@ -1568,6 +1597,18 @@ export default function HomePage() {
         <h2 id="icon-maker-title">아이콘 제작기는 준비 중이에요</h2>
         <form method="dialog">
           <button type="submit" className="studio-dialog-close">닫기</button>
+        </form>
+      </dialog>
+
+      <dialog ref={logoNameDialog} className="studio-dialog logo-name-dialog" aria-labelledby="logo-name-title">
+        <h2 id="logo-name-title">로고 이름을 입력하세요</h2>
+        <form onSubmit={startLogo}>
+          <label htmlFor="logo-name">로고 이름</label>
+          <input id="logo-name" name="logoName" type="text" placeholder="예: 이음 스튜디오" required pattern={String.raw`.*\S.*`} />
+          <div className="logo-name-actions">
+            <button type="button" className="button secondary" onClick={() => logoNameDialog.current?.close()}>취소</button>
+            <button type="submit" className="studio-dialog-close">편집 시작</button>
+          </div>
         </form>
       </dialog>
 
@@ -1736,7 +1777,7 @@ export default function HomePage() {
           <div className="storage-note"><BadgeDollarSign size={16} /><span>서버 저장으로 이전할 수 있도록 조합 데이터와 편집 상태를 분리해 저장합니다.</span></div>
         </aside>
       </main> : (
-        <TemplateCatalog ready={ready} onSelect={openTemplate} />
+        <TemplateCatalog ready={ready} onStart={() => logoNameDialog.current?.showModal()} onSelect={openTemplate} />
       )}
 
       <div className={`toast ${notice ? 'show' : ''}`} role="status" aria-live="polite">{notice}</div>
